@@ -16,6 +16,7 @@ const CONTROLS := [
 var game: Node3D
 var view: Viewmodel
 var controls := Label.new()
+var admin_hint := Label.new()
 var inventory_panel := Label.new()
 var cursor := 0
 var book_open := false
@@ -56,7 +57,14 @@ func setup(owner_game: Node3D, ui: CanvasLayer) -> void:
 	panel.offset_top = -126
 	controls.add_theme_font_size_override("font_size", 15)
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(controls)
+	var control_column := VBoxContainer.new()
+	control_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(control_column)
+	control_column.add_child(controls)
+	admin_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	admin_hint.add_theme_font_size_override("font_size", 13)
+	admin_hint.add_theme_color_override("font_color", Color("#b6dafe"))
+	control_column.add_child(admin_hint)
 	var inventory_box := PanelContainer.new()
 	inventory_box.add_theme_stylebox_override("panel", style)
 	inventory_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -121,6 +129,9 @@ func key_for(action: StringName) -> String:
 	return "—"
 
 func refresh_bindings() -> void:
+	var admin_text := "%s  Admin Mode\n     Add items · God Mode%s" % [key_for("admin_mode"), " ON" if game.vitals.god_mode else ""]
+	if admin_hint.text != admin_text:
+		admin_hint.text = admin_text
 	var rows: Array[String] = []
 	for row in CONTROLS:
 		var keys: Array[String] = []
@@ -179,6 +190,7 @@ func close_panels() -> void:
 		card.hide()
 	if view != null:
 		view.open = false
+		view.pack_open = false
 	if inventory_panel.get_parent() != null:
 		inventory_panel.get_parent().hide()
 
@@ -210,6 +222,7 @@ func read_input(event: InputEvent) -> bool:
 		close_panels()
 		cancel_preview()
 		inventory_open = opening
+		view.pack_open = opening
 		inventory_panel.get_parent().visible = opening
 		refresh_inventory()
 		sync_movement()
@@ -262,6 +275,7 @@ func select_recipe(recipe: Dictionary) -> void:
 	game.collect_stack(recipe.id, 1)
 	set_equipped(recipe.id)
 	game.update_inventory()
+	view.action("craft")
 	game.status.text = recipe.name + " crafted."
 	refresh_book(false)
 

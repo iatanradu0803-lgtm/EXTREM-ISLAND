@@ -13,6 +13,9 @@ const Vitals = preload("res://survival/vitals.gd")
 const Forage = preload("res://world/forage.gd")
 const IslandAudio = preload("res://audio/island_audio.gd")
 
+const AdminPanel = preload("res://ui/admin_panel.gd")
+var admin: AdminPanel
+
 const Hotbar = preload("res://ui/hotbar.gd")
 
 var kit: FieldKit
@@ -63,12 +66,18 @@ func _ready() -> void:
 	for index in range(Hotbar.SIZE):
 		bind_key("slot_%d" % (index + 1), KEY_1 + index)
 	bind_key("drop_stack", KEY_G)
+	bind_key("admin_mode", KEY_F10)
 	create_hud()
 	bind_mouse("primary", MOUSE_BUTTON_LEFT)
 	bind_mouse("secondary", MOUSE_BUTTON_RIGHT)
 	kit = FieldKit.new()
 	add_child(kit)
 	kit.setup(self, hud)
+	admin = AdminPanel.new()
+	hud.add_child(admin)
+	admin.grant_requested.connect(admin_grant)
+	admin.protection_requested.connect(set_god_mode)
+	admin.close_requested.connect(set_admin_open.bind(false))
 	menu.layer = 4
 	island_audio = IslandAudio.new()
 	add_child(island_audio)
@@ -296,7 +305,9 @@ func start_world(chosen: int, data: Dictionary) -> void:
 	world.add_child(forage)
 	forage.populate(world, world_seed, data.get("trees", {}))
 	island_audio.connect_spring(forage.spring)
+	vitals.god_mode = false
 	vitals.restore(data.get("vitals", {}))
+	admin.hide()
 	survival_tick = 0.0
 	next_chop = 0.0
 	update_survival_hud()
@@ -508,6 +519,7 @@ func craft_axe() -> void:
 	elif can_add_stack("axe", RECIPES.data["axe"]) and pay("axe"):
 		collect_stack("axe", 1)
 		kit.set_equipped("axe")
+		kit.view.action("craft")
 		status.text = "Stone axe crafted. It doubles wood collected from logs."
 		update_inventory()
 	else:
@@ -556,8 +568,45 @@ func spawn_fire(at: Vector3) -> void:
 	light.omni_range = 6.0
 	fire.add_child(light)
 
+func _input(event: InputEvent) -> void:
+	if player == null or menu.visible:
+		return
+	if event.is_action_pressed("admin_mode") or (admin.visible and event.is_action_pressed("ui_cancel")):
+		set_admin_open(not admin.visible)
+		get_viewport().set_input_as_handled()
+
+func set_admin_open(opened: bool) -> void:
+	admin.visible = opened
+	if opened:
+		kit.close_panels()
+		kit.cancel_preview()
+		admin.reset_feedback(vitals.god_mode)
+		prompt.text = ""
+	player.playing = not opened and not menu.visible
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
+
+func admin_grant(id: String, count: int) -> void:
+	if not admin.visible or not ITEMS.data.has(id):
+		return
+	if id not in ["wood", "stone"] and int(inventory.get(id, 0)) > 0:
+		admin.feedback.text = "Already carrying " + ITEMS.data[id].name + "."
+		return
+	if not collect_stack(id, count):
+		admin.feedback.text = "Four slots full. Close this panel and drop a stack with %s." % kit.key_for("drop_stack")
+		return
+	update_inventory()
+	admin.feedback.text = "Added %d × %s." % [count, ITEMS.data[id].name]
+
+func set_god_mode(enabled: bool) -> void:
+	vitals.god_mode = enabled
+	if enabled:
+		vitals.restore({})
+		update_survival_hud()
+	admin.reset_feedback(enabled)
+	kit.refresh_bindings()
+
 func _unhandled_input(event: InputEvent) -> void:
-	if player == null:
+	if player == null or admin.visible:
 		return
 	if kit.read_input(event):
 		get_viewport().set_input_as_handled()
@@ -576,7 +625,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			drop_equipped()
 
 func _physics_process(_delta: float) -> void:
-	if player == null or menu.visible:
+	if player == null or menu.visible or admin.visible:
 		return
 	if kit.book_open or kit.inventory_open:
 		return
@@ -608,7 +657,7 @@ func _physics_process(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	kit.begin_frame(delta)
-	if player == null or menu.visible:
+	if player == null or menu.visible or admin.visible:
 		island_audio.set_active(false)
 		return
 	island_audio.set_active(true)
@@ -631,7 +680,7 @@ func _process(delta: float) -> void:
 func advance_survival(elapsed: float, elevation: float) -> void:
 	kit.burn_fires(elapsed)
 	vitals.step(elapsed, elevation, fire_heat_at(player.position), kit.shelter_at(player.position), player.playing and player.get_real_velocity().length() > 5.2)
-	if vitals.health <= 0.0:
+	if not vitals.god_mode and vitals.health <= 0.0:
 		player.position = spawn_point()
 		player.velocity = Vector3.ZERO
 		vitals.restore({"health":50.0, "hydration":45.0, "temperature":36.5})

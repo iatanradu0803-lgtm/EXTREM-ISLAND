@@ -86,7 +86,7 @@ func run() -> void:
 	for event in previous:
 		InputMap.action_add_event("interact", event)
 
-	check(kit.view.left_arm.get_child_count() > 0 and kit.view.right_arm.get_child_count() > 0 and kit.view.viewport.own_world_3d and kit.equipped.is_empty(), "visible empty hands in isolated viewmodel")
+	check(kit.view.hands.skeleton.get_bone_count() == 62 and kit.view.viewport.own_world_3d and kit.equipped.is_empty(), "visible empty hands in isolated viewmodel")
 	await viewport_capture("res://.tools/field-hands.png")
 	Input.action_press("crouch")
 	await ticks(28)

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.5
+
+Panou local F10 pentru resurse, unelte și God Mode. Ajutorul apare sub controale.
+
+## v0.2.4
+
+Lemnul și piatra au modele de mână și prize separate, cu palma întoarsă și resursele așezate deasupra degetelor.
+
+## v0.2.3
+
+Modelul rigged de David Fischer înlocuiește mâinile geometrice. Poziții pentru unelte și resurse, animații pentru atac, colectare, crafting și deschiderea rucsacului.
+
 ## v0.2.2
 
 Prima versiune publică, cu iconiță originală și documentație bilingvă pentru jucători și contribuitori. Pachet Windows x64 portabil și sursa proiectului sunt disponibile prin GitHub.
