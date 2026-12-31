@@ -9,7 +9,18 @@ const RECIPES = preload("res://crafting/recipes.json")
 const FieldKit = preload("res://ui/field_kit.gd")
 const GENERATOR_VERSION := 2
 
+const Vitals = preload("res://survival/vitals.gd")
+const Forage = preload("res://world/forage.gd")
+const IslandAudio = preload("res://audio/island_audio.gd")
+
 var kit: FieldKit
+var vitals := Vitals.new()
+var forage: Forage
+var island_audio: IslandAudio
+var survival_bars: Array[ProgressBar] = []
+var survival_labels: Array[Label] = []
+var survival_tick := 0.0
+var next_chop := 0.0
 const SETTINGS_PATH := "user://graphics.cfg"
 
 var menu := CanvasLayer.new()
@@ -51,6 +62,8 @@ func _ready() -> void:
 	add_child(kit)
 	kit.setup(self, hud)
 	menu.layer = 4
+	island_audio = IslandAudio.new()
+	add_child(island_audio)
 	graphics.load(SETTINGS_PATH)
 	apply_graphics()
 	if "--benchmark" in OS.get_cmdline_user_args():
@@ -165,7 +178,48 @@ func create_hud() -> void:
 	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.offset_top = -76
+	create_survival_hud(layout)
 	hud.hide()
+
+func create_survival_hud(layout: Control) -> void:
+	var panel := VBoxContainer.new()
+	panel.position = Vector2(18, 83)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_constant_override("separation", 3)
+	layout.add_child(panel)
+	for color in [Color("#da6661"), Color("#75bfde"), Color("#e3b16f")]:
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_child(row)
+		var bar := ProgressBar.new()
+		bar.max_value = 100
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(118, 8)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = color
+		fill.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("fill", fill)
+		var background := StyleBoxFlat.new()
+		background.bg_color = Color(0.06, 0.08, 0.08, 0.83)
+		background.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("background", background)
+		row.add_child(bar)
+		survival_bars.append(bar)
+		var label := Label.new()
+		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_color_override("font_shadow_color", Color.BLACK)
+		label.add_theme_constant_override("shadow_offset_y", 1)
+		row.add_child(label)
+		survival_labels.append(label)
+
+func update_survival_hud() -> void:
+	var values := [vitals.health, vitals.hydration, (vitals.temperature - 31.0) / 6.0 * 100.0]
+	var labels := ["Health %d" % roundi(vitals.health), "Hydration %d" % roundi(vitals.hydration), "Body %.1f°C%s" % [vitals.temperature, " · Cold" if vitals.temperature < 35.0 else ""]]
+	for index in range(3):
+		survival_bars[index].value = values[index]
+		survival_labels[index].text = labels[index]
 
 func refresh_menu() -> void:
 	resume_button.visible = player != null
@@ -214,6 +268,14 @@ func start_world(chosen: int, data: Dictionary) -> void:
 	props = Props.new()
 	world.add_child(props)
 	props.populate(world, world_seed)
+	forage = Forage.new()
+	world.add_child(forage)
+	forage.populate(world, world_seed, data.get("trees", {}))
+	island_audio.connect_spring(forage.spring)
+	vitals.restore(data.get("vitals", {}))
+	survival_tick = 0.0
+	next_chop = 0.0
+	update_survival_hud()
 	for id in removed:
 		props.remove_resource(id)
 	for location in data.get("fires", []):
@@ -249,6 +311,8 @@ func save_world() -> void:
 	var p := player.position
 	var snapshot := {"version": Saves.VERSION, "seed": str(world_seed), "position": [p.x, p.y, p.z], "yaw": player.rotation.y, "pitch": player.camera.rotation.x, "inventory": inventory, "removed": removed, "fires": fires, "daylight": daylight, "clue": clue_found}
 	snapshot["generator"] = GENERATOR_VERSION
+	snapshot["vitals"] = vitals.snapshot()
+	snapshot["trees"] = forage.damage.duplicate()
 	kit.serialize(snapshot)
 	var result := Saves.write(snapshot)
 	status.text = "World saved." if result == OK else "Save failed (%s)." % error_string(result)
@@ -285,6 +349,14 @@ func interact(hit: Dictionary) -> void:
 	var body: Node3D = hit.collider
 	if kit.interact(body):
 		return
+	if body.has_meta("fresh_water"):
+		if vitals.drink():
+			status.text = "You drank from the spring."
+			kit.view.action("use")
+			update_survival_hud()
+		else:
+			status.text = "Hydration is full."
+		return
 	if body.has_meta("pickup"):
 		kit.view.action("collect")
 		var kind: String = body.get_meta("pickup")
@@ -298,6 +370,25 @@ func interact(hit: Dictionary) -> void:
 	elif body.has_meta("clue"):
 		clue_found = true
 		status.text = "Station 04 log: power failed at dusk. The lower hatch was sealed from inside."
+
+func chop_tree(body: StaticBody3D) -> void:
+	if kit.equipped != "axe":
+		status.text = "Equip a stone axe to chop this pine."
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < next_chop:
+		return
+	var strikes := forage.chop(body, player.global_position)
+	if strikes == 0:
+		return
+	next_chop = now + 0.23
+	island_audio.chop(strikes == 3)
+	if strikes == 3:
+		inventory["wood"] = int(inventory.get("wood", 0)) + 6
+		update_inventory()
+		status.text = "Pine felled. Collected 6 wood."
+	else:
+		status.text = "Chopping pine · %d / 3" % strikes
 
 func update_inventory() -> void:
 	inventory_label.text = "SEED %s    WOOD %d    STONE %d    AXE %d" % [world_seed, inventory.get("wood", 0), inventory.get("stone", 0), inventory.get("axe", 0)]
@@ -386,8 +477,15 @@ func _physics_process(_delta: float) -> void:
 	if not hit.is_empty():
 		if hit.collider.has_meta("pickup"):
 			prompt.text = "[E] Collect " + ITEMS.data[hit.collider.get_meta("pickup")].name
+		elif hit.collider.has_meta("tree_id"):
+			prompt.text = "[%s] Chop pine · Stone axe" % kit.key_for("primary")
+		elif hit.collider.has_meta("fresh_water"):
+			prompt.text = "[%s] Drink fresh water" % kit.key_for("interact")
 		elif hit.collider.has_meta("clue"):
 			prompt.text = "[E] Read station log"
+		elif hit.collider.get_meta("build_id", "") == "campfire":
+			var fire_state: Dictionary = hit.collider.get_meta("state")
+			prompt.text = "[%s] Toggle fire   ·   [%s] Add wood   ·   %d s fuel" % [kit.key_for("interact"), kit.key_for("secondary"), roundi(fire_state.fuel)]
 		elif hit.collider.has_meta("build_id"):
 			prompt.text = "[%s] Interact   ·   [%s] Secondary" % [kit.key_for("interact"), kit.key_for("secondary")]
 	if kit.pending.is_empty():
@@ -403,7 +501,9 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	kit.begin_frame(delta)
 	if player == null or menu.visible:
+		island_audio.set_active(false)
 		return
+	island_audio.set_active(true)
 	daylight = fposmod(daylight + delta / 480.0, 1.0)
 	var elevation := sin(TAU * daylight + 0.8)
 	sun.rotation_degrees.x = -70.0 * elevation
@@ -412,8 +512,29 @@ func _process(delta: float) -> void:
 	ambient.ambient_light_energy = lerpf(0.10, 0.62, maxf(0.0, elevation))
 	ambient.sky.sky_material.sky_top_color = Color("#080f26").lerp(Color("#466f9c"), smoothstep(-0.15, 0.22, elevation))
 	ambient.sky.sky_material.sky_horizon_color = Color("#202940").lerp(Color("#99aab3"), smoothstep(-0.15, 0.22, elevation))
+	survival_tick += delta
+	if survival_tick >= 0.25:
+		advance_survival(survival_tick, elevation)
+		survival_tick = 0.0
+	island_audio.update_scene(player, fire_heat_at(player.position), delta)
 	if benchmark:
 		record_benchmark()
+
+func advance_survival(elapsed: float, elevation: float) -> void:
+	kit.burn_fires(elapsed)
+	vitals.step(elapsed, elevation, fire_heat_at(player.position), kit.shelter_at(player.position), player.playing and player.get_real_velocity().length() > 5.2)
+	if vitals.health <= 0.0:
+		player.position = spawn_point()
+		player.velocity = Vector3.ZERO
+		vitals.restore({"health":50.0, "hydration":45.0, "temperature":36.5})
+		status.text = "You collapsed and woke at the starting camp."
+	update_survival_hud()
+
+func fire_heat_at(at: Vector3) -> float:
+	var heat := kit.heat_at(at)
+	for location in fires:
+		heat = maxf(heat, clampf(1.0 - at.distance_to(array_to_vector(location)) / 6.0, 0.0, 1.0))
+	return heat
 
 func record_benchmark() -> void:
 	var now := Time.get_ticks_usec()

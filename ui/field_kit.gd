@@ -341,7 +341,8 @@ func spawn(id: String, at: Vector3, angle: float, state: Dictionary) -> void:
 		light.omni_range = 7.0
 		light.light_color = Color("#ff9454")
 		body.add_child(light)
-		set_fire(body, bool(state.get("lit", true)))
+		state["fuel"] = clampf(float(state.get("fuel", 125.0)), 0.0, 240.0)
+		set_fire(body, bool(state.get("lit", true)) and state.fuel > 0.0)
 
 func set_fire(body: Node3D, lit: bool) -> void:
 	body.get_meta("state")["lit"] = lit
@@ -358,8 +359,20 @@ func interact(body: Node3D, secondary: bool = false) -> bool:
 	var state: Dictionary = body.get_meta("state")
 	match body.get_meta("build_id"):
 		"campfire":
-			set_fire(body, not state.get("lit", true))
-			game.status.text = "Campfire lit." if state.lit else "Campfire extinguished."
+			if secondary:
+				var wood := int(game.inventory.get("wood", 0))
+				if wood > 0 and state.fuel <= 155.0:
+					game.inventory["wood"] = wood - 1
+					state["fuel"] += 85.0
+					game.update_inventory()
+					game.status.text = "Added 1 wood · %d s of fuel" % roundi(state.fuel)
+				else:
+					game.status.text = "No wood to add." if wood <= 0 else "The fire already has enough fuel."
+			elif state.fuel > 0.0:
+				set_fire(body, not state.get("lit", true))
+				game.status.text = "Campfire lit." if state.lit else "Campfire extinguished."
+			else:
+				game.status.text = "No fuel. Use Secondary Action to add wood."
 		"cache":
 			var stored := int(state.get("wood", 0))
 			var carried := int(game.inventory.get("wood", 0))
@@ -378,6 +391,32 @@ func interact(body: Node3D, secondary: bool = false) -> bool:
 			return false
 	view.action("use")
 	return true
+
+func burn_fires(delta: float) -> void:
+	for body in placed:
+		if body.get_meta("build_id") != "campfire":
+			continue
+		var state: Dictionary = body.get_meta("state")
+		if state.get("lit", false):
+			state["fuel"] = maxf(0.0, float(state.fuel) - delta)
+			if state.fuel <= 0.0:
+				set_fire(body, false)
+
+func heat_at(at: Vector3) -> float:
+	var heat := 0.0
+	for body in placed:
+		if body.get_meta("build_id") == "campfire" and body.get_meta("state").get("lit", false):
+			var distance: float = body.position.distance_to(at)
+			heat = maxf(heat, clampf((7.0 - distance) / 5.0, 0.0, 1.0))
+	return heat
+
+func shelter_at(at: Vector3) -> bool:
+	for body in placed:
+		if body.get_meta("build_id") == "shelter":
+			var local: Vector3 = body.to_local(at)
+			if absf(local.x) < 1.15 and absf(local.z) < 0.95 and local.y > 0.0 and local.y < 1.84:
+				return true
+	return false
 
 func physics_update(hit: Dictionary) -> void:
 	if book_open or inventory_open:
@@ -413,10 +452,12 @@ func physics_update(hit: Dictionary) -> void:
 			if hit.collider.get_meta("build_id", "") == "alarm":
 				hit.collider.get_meta("state")["tripped"] = true
 				game.status.text = "Trip alarm triggered."
+			elif hit.collider.has_meta("tree_id"):
+				game.chop_tree(hit.collider)
 			elif hit.collider.has_meta("pickup"):
 				game.interact(hit)
 	if Input.is_action_just_pressed("secondary"):
-		if hit.is_empty() or hit.collider.get_meta("build_id", "") != "cache":
+		if hit.is_empty() or hit.collider.get_meta("build_id", "") not in ["cache", "campfire"]:
 			cycle_equip()
 		else:
 			interact(hit.collider, true)

@@ -1,4 +1,4 @@
-# EXTREM ISLAND v0.1.1
+# EXTREM ISLAND v0.2.0
 
 Prototip survival first-person pentru Windows, jucabil offline. Pornește cu `START.bat` sau deschide `project.godot` în Godot 4.8 și apasă F5.
 
@@ -11,11 +11,18 @@ Prototip survival first-person pentru Windows, jucabil offline. Pornește cu `ST
 
 Jocul folosește un singur slot local de salvare, cu o copie a salvării anterioare. Meniul oferă profiluri grafice, fullscreen, FOV și limită FPS.
 
+## Prima noapte
+
+Barele din stânga sus arată sănătatea, hidratarea și temperatura corpului. Bea cu E la izvorul marcat, la est de direcția inițială a camerei. Cu toporul echipat, țintește trunchiul unui pin interactiv și lovește de trei ori cu clic stânga. Primești șase lemne, iar buturuga rămâne în salvare.
+
+Pe timp de noapte, adăpostul reduce frigul și focul te încălzește. La focurile construite din carte, E aprinde sau stinge, iar clic dreapta adaugă un lemn. Când rămâi fără sănătate, revii în zona de start cu inventarul păstrat. Salvează cu F5.
+
 ## Validare
 
 ```powershell
 .tools\Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/acceptance.gd
 .tools\Godot_v4.8-stable_win64_console.exe --path . --script res://tests/field_kit.gd
+.tools\Godot_v4.8-stable_win64_console.exe --path . --script res://tests/survival.gd
 .tools\Godot_v4.8-stable_win64_console.exe --path . -- --benchmark
 ```
 

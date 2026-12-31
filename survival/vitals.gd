@@ -1,0 +1,30 @@
+extends RefCounted
+
+var health := 100.0
+var hydration := 100.0
+var temperature := 37.0
+
+func restore(data: Dictionary) -> void:
+	health = clampf(float(data.get("health", 100.0)), 1.0, 100.0)
+	hydration = clampf(float(data.get("hydration", 100.0)), 0.0, 100.0)
+	temperature = clampf(float(data.get("temperature", 37.0)), 31.0, 37.0)
+
+func step(delta: float, sun: float, heat: float, sheltered: bool, sprinting: bool) -> void:
+	hydration = maxf(0.0, hydration - delta * (0.32 if sprinting else 0.20))
+	var daylight_warmth := smoothstep(-0.15, 0.40, sun)
+	var target := clampf(32.4 + 4.6 * daylight_warmth + heat * 4.6 + (1.7 if sheltered else 0.0), 31.0, 37.0)
+	temperature = move_toward(temperature, target, delta * (0.11 if target > temperature else 0.048))
+	var damage := (0.72 if hydration <= 0.0 else 0.0) + maxf(0.0, 35.0 - temperature) * 0.46
+	if damage > 0.0:
+		health = maxf(0.0, health - delta * damage)
+	elif hydration >= 60.0 and temperature >= 36.0:
+		health = minf(100.0, health + delta * 0.32)
+
+func drink() -> bool:
+	if hydration >= 99.9:
+		return false
+	hydration = 100.0
+	return true
+
+func snapshot() -> Dictionary:
+	return {"health":health, "hydration":hydration, "temperature":temperature}
