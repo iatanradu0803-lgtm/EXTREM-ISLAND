@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.2
+
+Prima versiune publică, cu iconiță originală și documentație bilingvă pentru jucători și contribuitori. Pachet Windows x64 portabil și sursa proiectului sunt disponibile prin GitHub.
+
 ## v0.2.1
 
 Bară albastră cu patru sloturi. Selecție cu 1–4, aruncarea stivei cu G, limită aplicată la colectare și crafting, migrarea obiectelor în plus din salvările vechi lângă zona de start. Cartea afișează separat tastele pentru pagina anterioară și următoare.

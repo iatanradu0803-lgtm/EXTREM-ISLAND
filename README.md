@@ -1,35 +1,59 @@
-# EXTREM ISLAND v0.2.1
+# EXTREM ISLAND
 
-Prototip survival first-person pentru Windows, jucabil offline. Pornește cu `START.bat` sau deschide `project.godot` în Godot 4.8 și apasă F5.
+**An open-source, first-person survival game built with Godot 4.8 and GDScript.** Explore a procedural island, find fresh water, and prepare for the first night. The game runs offline and welcomes community contributions.
 
-1. Alege **New Game**. Poți introduce un seed numeric sau text. Un câmp gol alege un seed nou.
-2. Folosește WASD și mouse pentru control. Shift aleargă, Space sare și Ctrl ghemuiește personajul.
-3. Cu E aduni lemn și piatră sau citești jurnalul avanpostului. Primele resurse sunt în direcția inițială a camerei.
-4. Cu B deschizi cartea. Q și R schimbă pagina. Clic stânga selectează rețeta. Pentru construcții, rotești cu clic dreapta, confirmi cu clic stânga și anulezi cu Esc.
-5. Cu I deschizi inventarul. Clic dreapta schimbă echipamentul sau retrage lemn din lada țintită. Clic stânga folosește echipamentul. C fabrică în continuare toporul.
-6. Cu F5 salvezi. Cu Esc deschizi meniul de pauză. **Load saved world** reia ultima salvare. Salvările mai vechi își păstrează inventarul și construcțiile. Poziția jucătorului și focurile se adaptează reliefului netezit.
+[Windows download](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/latest) · [Player POV and story](STORY.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Română](#română)
 
-Jocul folosește un singur slot local de salvare, cu o copie a salvării anterioare. Meniul oferă profiluri grafice, fullscreen, FOV și limită FPS.
+![EXTREM ISLAND first-person gameplay](docs/gameplay.png)
 
-## Bara de obiecte
+## Your first night
 
-Bara albastră de jos are patru sloturi pentru patru tipuri de obiecte. Obiectele identice se stivuiesc. Apasă 1–4 ca să echipezi sau să eliberezi obiectul din slot și G ca să lași stiva echipată pe jos. Poți ridica stiva cu E. Obiectele în plus din salvările vechi apar lângă zona de start.
+> I woke up on an island with salt on my lips and no memory of how I got ashore. The last entry at Station 04 says the power failed at dusk. Tonight I need fresh water, wood, and a fire. Tomorrow I can find out what happened here.
 
-## Prima noapte
+- Explore a seed-based island and find the Station 04 field log.
+- Drink from the spring, manage body temperature and hydration, and recover near a lit fire.
+- Craft a stone axe, fell interactive pines, and place a campfire or shelter using the 3D survival book.
+- Carry four types of items in the hotbar. Matching resources stack. A save keeps your gear, structures, and the trees you changed.
 
-Barele din stânga sus arată sănătatea, hidratarea și temperatura corpului. Bea cu E la izvorul marcat, la est de direcția inițială a camerei. Cu toporul echipat, țintește trunchiul unui pin interactiv și lovește de trei ori cu clic stânga. Primești șase lemne, iar buturuga rămâne în salvare.
+The current release is a playable prototype. Creatures and expanded story areas are on the roadmap.
 
-Pe timp de noapte, adăpostul reduce frigul și focul te încălzește. La focurile construite din carte, E aprinde sau stinge, iar clic dreapta adaugă un lemn. Când rămâi fără sănătate, revii în zona de start cu inventarul păstrat. Salvează cu F5.
+## Play on Windows
 
-## Validare
+Download the Windows x64 ZIP from [Releases](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/latest), extract it, and run **EXTREM ISLAND.exe**. Select **New Game**, or use **Load saved world** if you have a save.
 
-```powershell
-.tools\Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/acceptance.gd
-.tools\Godot_v4.8-stable_win64_console.exe --path . --script res://tests/field_kit.gd
-.tools\Godot_v4.8-stable_win64_console.exe --path . --script res://tests/survival.gd
-.tools\Godot_v4.8-stable_win64_console.exe --path . -- --benchmark
+| Controls | Action |
+| --- | --- |
+| WASD / Mouse | Move / look |
+| Space / Shift / Ctrl | Jump / sprint / crouch |
+| E | Interact, collect, or drink |
+| I / 1–4 / G | Inventory / equip slot / drop equipped stack |
+| B / Q / R | Survival book / previous page / next page |
+| Left click / right click | Use or confirm / secondary action or rotate |
+| C / F5 / Esc | Craft stone axe / save / pause |
+
+## Run from source
+
+1. Download or clone this repository.
+2. Open `project.godot` in the standard [Godot 4.8 editor](https://godotengine.org/download/archive/4.8-stable/).
+3. Press **F5**. To build for Windows, install the matching official export templates in Godot and select the **Windows Desktop** preset.
+
+Run the regression tests from the project directory with the Godot console executable.
+
+```text
+godot --headless --path . --script res://tests/acceptance.gd
+godot --headless --path . --script res://tests/field_kit.gd
+godot --headless --path . --script res://tests/survival.gd
+godot --headless --path . --script res://tests/hotbar.gd
 ```
 
-Prototipul include un avanpost, inventar, echipament și opt rețete. Lancea poate declanșa alarma de la distanță. Creaturile și lupta cu ținte vii nu fac parte din această versiune. Pădurea are arbori decorativi, iar colecția se face din resursele de la sol. Schimbările de vreme, înotul, AI-ul, peșterile, construcțiile extinse și încărcarea de moduri sunt în afara acestei versiuni. Vezi `ROADMAP.md`.
+## Contribute
 
-Codul sursă este sub licența MIT. Vezi `THIRD_PARTY_NOTICES.md` pentru componentele motorului.
+Fork the repository and open a pull request. Issues with a world seed and reproduction steps are especially helpful. See the [contribution guide](CONTRIBUTING.md), [architecture](ARCHITECTURE.md), [game design](GAME_DESIGN.md), and [changelog](CHANGELOG.md). The project source is MIT-licensed. Engine and dependency credits are in [Third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Română
+
+EXTREM ISLAND este un joc survival first-person, gratuit și open-source. Te trezești pe o insulă necunoscută. Strângi lemn, găsești izvorul și pregătești un foc înainte de prima noapte. Jurnalul din Stația 04 deschide povestea. [Povestea și perspectiva jucătorului](STORY.md)
+
+Descarcă [versiunea Windows](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/latest), extrage arhiva și pornește **EXTREM ISLAND.exe**. Cu **B** deschizi cartea, cu **Q/R** schimbi pagina, cu **1–4** echipezi obiectele și cu **F5** salvezi.
+
+Pentru a contribui, deschide `project.godot` în Godot 4.8. Poți raporta probleme, propune funcții sau trimite modificări prin pull request. [Ghidul de contribuții](CONTRIBUTING.md)
