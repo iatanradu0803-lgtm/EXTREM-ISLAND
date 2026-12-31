@@ -78,6 +78,13 @@ func add_pickup(id: String, kind: String, at: Vector3) -> void:
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	body.add_child(collision)
+	if kind not in ["wood", "stone"]:
+		var drop_model := Node3D.new()
+		drop_model.rotation.z = PI / 2.0
+		drop_model.scale = Vector3.ONE * 0.65
+		body.add_child(drop_model)
+		preload("res://building/models.gd").populate(drop_model, kind)
+		return
 	var model := MeshInstance3D.new()
 	if kind == "wood":
 		var log_mesh := CylinderMesh.new()

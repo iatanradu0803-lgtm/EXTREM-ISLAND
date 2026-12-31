@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.1
+
+Bară albastră cu patru sloturi. Selecție cu 1–4, aruncarea stivei cu G, limită aplicată la colectare și crafting, migrarea obiectelor în plus din salvările vechi lângă zona de start. Cartea afișează separat tastele pentru pagina anterioară și următoare.
+
 ## v0.2.0
 
 Sănătate, hidratare și frig, cu bare în HUD. Izvor de apă dulce, pini doborâbili cu toporul, combustibil la focurile construite din carte, protecție sub adăpost și sunete de joc pentru izvor, foc, pași și topor. Starea de supraviețuire și pinii modificați se păstrează în salvare.

@@ -1,4 +1,4 @@
-# EXTREM ISLAND v0.2.0
+# EXTREM ISLAND v0.2.1
 
 Prototip survival first-person pentru Windows, jucabil offline. Pornește cu `START.bat` sau deschide `project.godot` în Godot 4.8 și apasă F5.
 
@@ -10,6 +10,10 @@ Prototip survival first-person pentru Windows, jucabil offline. Pornește cu `ST
 6. Cu F5 salvezi. Cu Esc deschizi meniul de pauză. **Load saved world** reia ultima salvare. Salvările mai vechi își păstrează inventarul și construcțiile. Poziția jucătorului și focurile se adaptează reliefului netezit.
 
 Jocul folosește un singur slot local de salvare, cu o copie a salvării anterioare. Meniul oferă profiluri grafice, fullscreen, FOV și limită FPS.
+
+## Bara de obiecte
+
+Bara albastră de jos are patru sloturi pentru patru tipuri de obiecte. Obiectele identice se stivuiesc. Apasă 1–4 ca să echipezi sau să eliberezi obiectul din slot și G ca să lași stiva echipată pe jos. Poți ridica stiva cu E. Obiectele în plus din salvările vechi apar lângă zona de start.
 
 ## Prima noapte
 

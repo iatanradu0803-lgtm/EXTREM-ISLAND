@@ -41,6 +41,10 @@ static func block(parent: Node3D, at: Vector3, size: Vector3, color: Color, soli
 
 static func populate(parent: Node3D, id: String, solid := false) -> void:
 	match id:
+		"wood":
+			limb(parent, Vector3.ZERO, 0.11, 0.40, WOOD)
+		"stone":
+			mesh_box(parent, Vector3.ZERO, Vector3(0.21, 0.16, 0.18), STEEL, 0.2)
 		"axe", "spear", "torch":
 			limb(parent, Vector3.ZERO, 0.045, 0.65 if id != "spear" else 1.05, WOOD)
 			if id == "axe":

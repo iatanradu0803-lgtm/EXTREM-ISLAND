@@ -9,7 +9,8 @@ const CONTROLS := [
 	[["jump"], "Jump"], [["sprint"], "Sprint"], [["crouch"], "Crouch"],
 	[["interact"], "Interact"], [["inventory"], "Inventory"],
 	[["build"], "Survival Book"], [["primary"], "Use / Attack"],
-	[["secondary"], "Secondary Action"], [["ui_cancel"], "Pause"]
+	[["secondary"], "Secondary Action"], [["ui_cancel"], "Pause"],
+	[["slot_1","slot_2","slot_3","slot_4"], "Equip slot"], [["drop_stack"], "Drop stack"]
 ]
 
 var game: Node3D
@@ -33,6 +34,8 @@ var rotate_requested := false
 var confirm_requested := false
 var last_bindings := ""
 var book_keys := ""
+var page_cards: Array[PanelContainer] = []
+var page_keys: Array[Label] = []
 
 func setup(owner_game: Node3D, ui: CanvasLayer) -> void:
 	game = owner_game
@@ -64,7 +67,46 @@ func setup(owner_game: Node3D, ui: CanvasLayer) -> void:
 	inventory_box.add_child(inventory_panel)
 	inventory_panel.hide()
 	inventory_box.hide()
+	create_page_card(ui, 0.215, "Previous page")
+	create_page_card(ui, 0.785, "Next page")
 	refresh_bindings()
+
+func create_page_card(ui: CanvasLayer, horizontal: float, caption: String) -> void:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#132f56f2")
+	style.border_color = Color("#80b4df")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(7)
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		style.set_content_margin(side, 6)
+	card.add_theme_stylebox_override("panel", style)
+	ui.add_child(card)
+	card.anchor_left = horizontal
+	card.anchor_right = horizontal
+	card.anchor_top = 0.50
+	card.anchor_bottom = 0.50
+	card.offset_left = -45
+	card.offset_right = 45
+	card.offset_top = -27
+	card.offset_bottom = 27
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 1)
+	card.add_child(column)
+	var key := Label.new()
+	key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	key.add_theme_font_size_override("font_size", 19)
+	column.add_child(key)
+	var description := Label.new()
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	description.add_theme_font_size_override("font_size", 11)
+	description.text = caption
+	column.add_child(description)
+	page_keys.append(key)
+	page_cards.append(card)
+	card.hide()
 
 func key_for(action: StringName) -> String:
 	for event in InputMap.action_get_events(action):
@@ -84,12 +126,15 @@ func refresh_bindings() -> void:
 		var keys: Array[String] = []
 		for action in row[0]:
 			keys.append(key_for(action))
-		rows.append("%s   %s" % ["".join(keys) if keys.size() > 1 and "".join(keys).length() == keys.size() else " / ".join(keys), row[1]])
+		rows.append("%s   %s" % ["".join(keys) if row[1] == "Movement" and "".join(keys).length() == keys.size() else " / ".join(keys), row[1]])
 	var text := "\n".join(rows)
-	var new_book_keys := "%s / %s Pages   %s Select" % [key_for("page_previous"), key_for("page_next"), key_for("primary")]
+	page_keys[0].text = "←  " + key_for("page_previous")
+	page_keys[1].text = key_for("page_next") + "  →"
+	var new_book_keys := "%s Select" % key_for("primary")
 	if text != last_bindings:
 		last_bindings = text
 		controls.text = text
+		game.refresh_hotbar()
 	if new_book_keys != book_keys:
 		book_keys = new_book_keys
 		if book_open:
@@ -130,6 +175,8 @@ func serialize(snapshot: Dictionary) -> void:
 func close_panels() -> void:
 	book_open = false
 	inventory_open = false
+	for card in page_cards:
+		card.hide()
 	if view != null:
 		view.open = false
 	if inventory_panel.get_parent() != null:
@@ -153,6 +200,8 @@ func read_input(event: InputEvent) -> bool:
 		book_open = opening
 		view.open = opening
 		if opening:
+			for card in page_cards:
+				card.show()
 			refresh_book(false)
 		sync_movement()
 		return true
@@ -193,7 +242,7 @@ func affordable(recipe: Dictionary) -> bool:
 	for item in recipe.cost:
 		if int(game.inventory.get(item, 0)) < int(recipe.cost[item]):
 			return false
-	return recipe.kind == "build" or int(game.inventory.get(recipe.id, 0)) == 0
+	return recipe.kind == "build" or (int(game.inventory.get(recipe.id, 0)) == 0 and game.can_add_stack(recipe.id, recipe.cost))
 
 func spend(recipe: Dictionary) -> void:
 	for item in recipe.cost:
@@ -202,7 +251,7 @@ func spend(recipe: Dictionary) -> void:
 
 func select_recipe(recipe: Dictionary) -> void:
 	if not affordable(recipe):
-		game.status.text = "Already crafted or missing materials."
+		game.status.text = "Already crafted, missing materials or no free slot."
 		return
 	if recipe.kind == "build":
 		close_panels()
@@ -210,7 +259,7 @@ func select_recipe(recipe: Dictionary) -> void:
 		sync_movement()
 		return
 	spend(recipe)
-	game.inventory[recipe.id] = 1
+	game.collect_stack(recipe.id, 1)
 	set_equipped(recipe.id)
 	game.update_inventory()
 	game.status.text = recipe.name + " crafted."
@@ -230,6 +279,7 @@ func set_equipped(id: String) -> void:
 	view.equip(id)
 	update_torch()
 	refresh_inventory()
+	game.refresh_hotbar()
 
 func update_torch() -> void:
 	if is_instance_valid(torch_light):
@@ -377,8 +427,10 @@ func interact(body: Node3D, secondary: bool = false) -> bool:
 			var stored := int(state.get("wood", 0))
 			var carried := int(game.inventory.get("wood", 0))
 			if secondary and stored > 0:
+				if not game.collect_stack("wood", 1):
+					game.status.text = "All four slots are full."
+					return true
 				state["wood"] = stored - 1
-				game.inventory["wood"] = carried + 1
 			elif not secondary and carried > 0:
 				state["wood"] = stored + 1
 				game.inventory["wood"] = carried - 1

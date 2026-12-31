@@ -138,6 +138,7 @@ func run() -> void:
 	press(KEY_B)
 	await ticks(25)
 	check(kit.book_open and kit.view.book.visible and not game.player.playing, "B opens animated held 3D book")
+	check(kit.page_cards[0].visible and kit.page_cards[1].visible and kit.page_keys[0].text == "←  Q" and kit.page_keys[1].text == "R  →", "book displays separate previous and next bindings")
 	await viewport_capture("res://.tools/field-book.png")
 	var previous_page: int = kit.cursor
 	press(KEY_R)
@@ -148,7 +149,7 @@ func run() -> void:
 	check(kit.equipped == "axe" and int(game.inventory.get("wood")) == 23 and kit.view.tool.get_child_count() > 0, "LMB crafts and equips axe with real costs")
 	press(KEY_B)
 	await ticks(20)
-	check(not kit.view.book.visible and game.player.playing, "book closes and restores movement")
+	check(not kit.view.book.visible and game.player.playing and not kit.page_cards[0].visible and not kit.page_cards[1].visible, "book closes, hides navigation and restores movement")
 	press(KEY_I)
 	check(kit.inventory_open and kit.inventory_panel.text.contains("Axe"), "inventory shows current tools")
 	mouse(MOUSE_BUTTON_RIGHT, true)
@@ -197,6 +198,8 @@ func run() -> void:
 	check(not alarm.get_meta("state").tripped, "alarm resets")
 	kit.select_recipe(Catalog.data[1])
 	check(kit.equipped == "spear" and int(game.inventory.get("spear", 0)) == 1, "spear recipe spends and equips")
+	check(not kit.affordable(Catalog.data[7]), "fifth item type requires a free slot")
+	game.drop_equipped()
 	kit.select_recipe(Catalog.data[7])
 	check(kit.equipped == "torch" and kit.torch_light.visible, "crafted torch equips and illuminates")
 	for index in [2, 5]:

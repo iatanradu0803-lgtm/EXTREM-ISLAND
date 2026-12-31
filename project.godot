@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="EXTREM ISLAND"
-config/version="0.2.0"
+config/version="0.2.1"
 run/main_scene="res://core/island.tscn"
 config/features=PackedStringArray("4.0", "GL Compatibility")
 

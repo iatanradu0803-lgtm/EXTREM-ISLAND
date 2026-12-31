@@ -13,7 +13,12 @@ const Vitals = preload("res://survival/vitals.gd")
 const Forage = preload("res://world/forage.gd")
 const IslandAudio = preload("res://audio/island_audio.gd")
 
+const Hotbar = preload("res://ui/hotbar.gd")
+
 var kit: FieldKit
+var hotbar: Hotbar
+var dropped: Dictionary = {}
+var next_drop_id := 0
 var vitals := Vitals.new()
 var forage: Forage
 var island_audio: IslandAudio
@@ -55,6 +60,9 @@ func _ready() -> void:
 		bind_key(binding[0], binding[1])
 	create_lighting()
 	create_menu()
+	for index in range(Hotbar.SIZE):
+		bind_key("slot_%d" % (index + 1), KEY_1 + index)
+	bind_key("drop_stack", KEY_G)
 	create_hud()
 	bind_mouse("primary", MOUSE_BUTTON_LEFT)
 	bind_mouse("secondary", MOUSE_BUTTON_RIGHT)
@@ -179,6 +187,14 @@ func create_hud() -> void:
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.offset_top = -76
 	create_survival_hud(layout)
+	hotbar = Hotbar.new()
+	layout.add_child(hotbar)
+	hotbar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	hotbar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hotbar.offset_left = -200
+	hotbar.offset_right = 200
+	hotbar.offset_top = -87
+	hotbar.offset_bottom = -11
 	hud.hide()
 
 func create_survival_hud(layout: Control) -> void:
@@ -258,6 +274,8 @@ func start_world(chosen: int, data: Dictionary) -> void:
 		player.queue_free()
 	world_seed = chosen
 	inventory = data.get("inventory", {}).duplicate()
+	dropped = data.get("dropped", {}).duplicate(true)
+	next_drop_id = int(data.get("next_drop_id", 0))
 	removed = data.get("removed", []).duplicate()
 	fires = []
 	daylight = float(data.get("daylight", 0.0))
@@ -268,6 +286,12 @@ func start_world(chosen: int, data: Dictionary) -> void:
 	props = Props.new()
 	world.add_child(props)
 	props.populate(world, world_seed)
+	for id in dropped:
+		spawn_drop(id, dropped[id])
+	var prior_drops := dropped.size()
+	migrate_inventory(str(data.get("equipped", "axe")))
+	var overflow_moved := dropped.size() > prior_drops
+	hotbar.restore(data.get("hotbar", []), inventory)
 	forage = Forage.new()
 	world.add_child(forage)
 	forage.populate(world, world_seed, data.get("trees", {}))
@@ -296,7 +320,7 @@ func start_world(chosen: int, data: Dictionary) -> void:
 	player.rotation.y = float(data.get("yaw", 0))
 	player.camera.rotation.x = float(data.get("pitch", 0))
 	kit.reset(data)
-	status.text = "F5 Save   ·   C Craft axe"
+	status.text = "Extra items are beside the starting point." if overflow_moved else "F5 Save   ·   C Craft axe"
 	update_inventory()
 	apply_graphics()
 	set_playing(true)
@@ -313,6 +337,7 @@ func save_world() -> void:
 	snapshot["generator"] = GENERATOR_VERSION
 	snapshot["vitals"] = vitals.snapshot()
 	snapshot["trees"] = forage.damage.duplicate()
+	write_inventory_state(snapshot)
 	kit.serialize(snapshot)
 	var result := Saves.write(snapshot)
 	status.text = "World saved." if result == OK else "Save failed (%s)." % error_string(result)
@@ -361,10 +386,15 @@ func interact(hit: Dictionary) -> void:
 		kit.view.action("collect")
 		var kind: String = body.get_meta("pickup")
 		var id: String = body.get_meta("resource_id")
-		var yield_count := 2 if kind == "wood" and kit.equipped == "axe" else 1
-		inventory[kind] = int(inventory.get(kind, 0)) + yield_count
+		var yield_count := int(body.get_meta("stack_count", 2 if kind == "wood" and kit.equipped == "axe" else 1))
+		if not collect_stack(kind, yield_count):
+			status.text = "All four slots are full. Drop a stack with %s." % kit.key_for("drop_stack")
+			return
 		status.text = "Collected %d %s." % [yield_count, ITEMS.data[kind].name]
-		removed.append(id)
+		if dropped.has(id):
+			dropped.erase(id)
+		else:
+			removed.append(id)
 		props.remove_resource(id)
 		update_inventory()
 	elif body.has_meta("clue"):
@@ -384,13 +414,83 @@ func chop_tree(body: StaticBody3D) -> void:
 	next_chop = now + 0.23
 	island_audio.chop(strikes == 3)
 	if strikes == 3:
-		inventory["wood"] = int(inventory.get("wood", 0)) + 6
-		update_inventory()
-		status.text = "Pine felled. Collected 6 wood."
+		if collect_stack("wood", 6):
+			update_inventory()
+			status.text = "Pine felled. Collected 6 wood."
+		else:
+			add_drop("wood", 6, body.position + Vector3(0.65, 0, 0.4))
+			status.text = "Pine felled. Wood left on the ground."
 	else:
 		status.text = "Chopping pine · %d / 3" % strikes
 
+func collect_stack(id: String, count: int) -> bool:
+	if not can_add_stack(id) or count <= 0:
+		return false
+	inventory[id] = int(inventory.get(id, 0)) + count
+	return true
+
+func can_add_stack(id: String, costs: Dictionary = {}) -> bool:
+	var used := 0
+	for key in inventory:
+		if int(inventory[key]) - int(costs.get(key, 0)) <= 0:
+			continue
+		if key == id:
+			return true
+		used += 1
+	return used < Hotbar.SIZE
+
+func migrate_inventory(preferred: String) -> void:
+	var keep: Array[String] = []
+	if int(inventory.get(preferred, 0)) > 0:
+		keep.append(preferred)
+	for id in inventory.keys():
+		var count := int(inventory[id])
+		if count <= 0 or keep.has(id):
+			continue
+		if keep.size() < Hotbar.SIZE:
+			keep.append(id)
+		else:
+			add_drop(id, count, Vector3(2.0 + dropped.size() * 0.8, 0, 2.2))
+			inventory.erase(id)
+
+func spawn_drop(id: String, data: Dictionary) -> void:
+	props.add_pickup(id, data.kind, array_to_vector(data.position))
+	props.resources[id].set_meta("stack_count", int(data.count))
+
+func add_drop(kind: String, count: int, at: Vector3) -> void:
+	var id := "drop_%d" % next_drop_id
+	next_drop_id += 1
+	at.y = world.height_at(at.x, at.z) + 0.23
+	var data := {"kind":kind, "count":count, "position":[at.x,at.y,at.z]}
+	dropped[id] = data
+	spawn_drop(id, data)
+
+func write_inventory_state(snapshot: Dictionary) -> void:
+	snapshot["dropped"] = dropped.duplicate(true)
+	snapshot["next_drop_id"] = next_drop_id
+	snapshot["hotbar"] = hotbar.slots.duplicate()
+
+func drop_equipped() -> void:
+	var id := kit.equipped
+	if id.is_empty() or int(inventory.get(id, 0)) <= 0:
+		return
+	var at := player.position - player.global_basis.z * 1.65
+	add_drop(id, int(inventory[id]), at)
+	inventory.erase(id)
+	update_inventory()
+	status.text = "Dropped " + ITEMS.data[id].name
+
+func refresh_hotbar() -> void:
+	var key_names: Array[String] = []
+	for index in range(Hotbar.SIZE):
+		key_names.append(kit.key_for("slot_%d" % (index + 1)))
+	hotbar.redraw(inventory, kit.equipped, key_names)
+
 func update_inventory() -> void:
+	hotbar.reconcile(inventory)
+	if not kit.equipped.is_empty() and int(inventory.get(kit.equipped, 0)) <= 0:
+		kit.set_equipped("")
+	refresh_hotbar()
 	inventory_label.text = "SEED %s    WOOD %d    STONE %d    AXE %d" % [world_seed, inventory.get("wood", 0), inventory.get("stone", 0), inventory.get("axe", 0)]
 
 func pay(recipe: String) -> bool:
@@ -405,13 +505,13 @@ func pay(recipe: String) -> bool:
 func craft_axe() -> void:
 	if int(inventory.get("axe", 0)) > 0:
 		status.text = "Stone axe already crafted."
-	elif pay("axe"):
-		inventory["axe"] = 1
+	elif can_add_stack("axe", RECIPES.data["axe"]) and pay("axe"):
+		collect_stack("axe", 1)
 		kit.set_equipped("axe")
 		status.text = "Stone axe crafted. It doubles wood collected from logs."
 		update_inventory()
 	else:
-		status.text = "Stone axe needs 2 wood and 2 stone."
+		status.text = "Stone axe needs 2 wood, 2 stone and a free slot after crafting."
 
 func build_fire(hit: Dictionary) -> void:
 	if hit.is_empty() or hit.collider.get_parent().get_parent() != world or hit.normal.y < 0.8 or hit.position.y < 0.25 or hit.position.distance_to(player.position) < 1.4:
@@ -466,6 +566,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_playing(menu.visible)
 	elif event.is_action_pressed("save_world") and not menu.visible:
 		save_world()
+	elif not menu.visible and not kit.inventory_open and not kit.book_open and kit.pending.is_empty():
+		for index in range(Hotbar.SIZE):
+			if event.is_action_pressed("slot_%d" % (index + 1)):
+				var id := hotbar.slots[index]
+				kit.set_equipped("" if id == kit.equipped else id)
+				return
+		if event.is_action_pressed("drop_stack"):
+			drop_equipped()
 
 func _physics_process(_delta: float) -> void:
 	if player == null or menu.visible:
