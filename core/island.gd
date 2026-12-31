@@ -1,0 +1,387 @@
+extends Node3D
+
+const Terrain = preload("res://world/terrain.gd")
+const Controller = preload("res://player/controller.gd")
+const Props = preload("res://world/props.gd")
+const Saves = preload("res://saves/store.gd")
+const ITEMS = preload("res://inventory/items.json")
+const RECIPES = preload("res://crafting/recipes.json")
+const SETTINGS_PATH := "user://graphics.cfg"
+
+var menu := CanvasLayer.new()
+var hud := CanvasLayer.new()
+var seed_field := LineEdit.new()
+var menu_status := Label.new()
+var resume_button: Button
+var load_button: Button
+var save_button: Button
+var status := Label.new()
+var prompt := Label.new()
+var inventory_label := Label.new()
+var inventory: Dictionary = {}
+var removed: Array = []
+var fires: Array = []
+var clue_found := false
+var world: Terrain
+var props: Props
+var player: Controller
+var sun: DirectionalLight3D
+var daylight := 0.0
+var world_seed := 0
+var graphics := ConfigFile.new()
+var warmup_started := 0
+var measure_started := 0
+var measured_frames := 0
+var benchmark := false
+
+func _ready() -> void:
+	for binding in [["forward", KEY_W], ["back", KEY_S], ["left", KEY_A], ["right", KEY_D], ["sprint", KEY_SHIFT], ["jump", KEY_SPACE], ["interact", KEY_E], ["craft", KEY_C], ["build", KEY_B], ["save_world", KEY_F5]]:
+		bind_key(binding[0], binding[1])
+	create_lighting()
+	create_menu()
+	create_hud()
+	graphics.load(SETTINGS_PATH)
+	apply_graphics()
+	if "--benchmark" in OS.get_cmdline_user_args():
+		graphics.set_value("video", "quality", 0)
+		graphics.set_value("video", "fps", 0)
+		graphics.set_value("video", "display", 0)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		start_world(1847, {})
+		get_window().size = Vector2i(1920, 1080)
+		print("BENCHMARK viewport=", get_viewport().get_visible_rect().size, " adapter=", RenderingServer.get_video_adapter_name())
+		warmup_started = Time.get_ticks_usec()
+		benchmark = true
+
+func bind_key(action: StringName, code: Key) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	var key := InputEventKey.new()
+	key.physical_keycode = code
+	InputMap.action_add_event(action, key)
+
+func create_lighting() -> void:
+	var scene_environment := WorldEnvironment.new()
+	var settings := Environment.new()
+	settings.background_mode = Environment.BG_SKY
+	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	settings.ambient_light_color = Color("#acc5df")
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
+	settings.sky = sky
+	settings.fog_enabled = true
+	settings.fog_light_color = Color("#708792")
+	settings.fog_density = 0.0015
+	scene_environment.environment = settings
+	add_child(scene_environment)
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, -28, 0)
+	add_child(sun)
+
+func button(panel: Container, caption: String, action: Callable) -> Button:
+	var control := Button.new()
+	control.text = caption
+	control.pressed.connect(action)
+	panel.add_child(control)
+	return control
+
+func create_menu() -> void:
+	add_child(menu)
+	var root := CenterContainer.new()
+	menu.add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := PanelContainer.new()
+	root.add_child(frame)
+	var margins := MarginContainer.new()
+	for side in ["top", "bottom", "left", "right"]:
+		margins.add_theme_constant_override("margin_" + side, 22)
+	frame.add_child(margins)
+	var panel := VBoxContainer.new()
+	panel.custom_minimum_size.x = 320
+	panel.add_theme_constant_override("separation", 10)
+	margins.add_child(panel)
+	var title := Label.new()
+	title.text = "EXTREM ISLAND"
+	title.add_theme_font_size_override("font_size", 32)
+	panel.add_child(title)
+	seed_field.placeholder_text = "World seed (optional)"
+	panel.add_child(seed_field)
+	button(panel, "New Game", new_world)
+	resume_button = button(panel, "Resume", set_playing.bind(true))
+	load_button = button(panel, "Load saved world", load_world)
+	save_button = button(panel, "Save world", save_world)
+	for setting in [["Quality", ["Low", "Medium", "High"], "quality", 1], ["Display", ["Windowed", "Fullscreen"], "display", 0], ["FOV", ["70°", "78°", "90°", "100°"], "fov", 1], ["FPS limit", ["Unlimited", "60", "120"], "fps", 1]]:
+		var label := Label.new()
+		label.text = setting[0]
+		panel.add_child(label)
+		var options := OptionButton.new()
+		for value in setting[1]:
+			options.add_item(value)
+		graphics.load(SETTINGS_PATH)
+		options.select(clampi(int(graphics.get_value("video", setting[2], setting[3])), 0, options.item_count - 1))
+		options.item_selected.connect(change_setting.bind(setting[2]))
+		panel.add_child(options)
+	menu_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(menu_status)
+	button(panel, "Exit", get_tree().quit)
+	refresh_menu()
+
+func create_hud() -> void:
+	add_child(hud)
+	var layout := Control.new()
+	hud.add_child(layout)
+	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var crosshair := Label.new()
+	layout.add_child(crosshair)
+	crosshair.text = "+"
+	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	crosshair.position -= crosshair.get_minimum_size() / 2.0
+	layout.add_child(inventory_label)
+	inventory_label.position = Vector2(18, 14)
+	layout.add_child(status)
+	status.position = Vector2(18, 48)
+	layout.add_child(prompt)
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.offset_top = -76
+	hud.hide()
+
+func refresh_menu() -> void:
+	resume_button.visible = player != null
+	save_button.visible = player != null
+	load_button.disabled = Saves.read().is_empty()
+
+func change_setting(value: int, key: String) -> void:
+	graphics.set_value("video", key, value)
+	if graphics.save(SETTINGS_PATH) != OK:
+		menu_status.text = "Could not save settings."
+	apply_graphics()
+
+func apply_graphics() -> void:
+	var quality := clampi(int(graphics.get_value("video", "quality", 1)), 0, 2)
+	sun.shadow_enabled = quality > 0
+	sun.directional_shadow_max_distance = 55.0 if quality == 1 else 120.0
+	var window := get_window()
+	window.mode = Window.MODE_FULLSCREEN if graphics.get_value("video", "display", 0) == 1 else Window.MODE_WINDOWED
+	Engine.max_fps = [0, 60, 120][clampi(int(graphics.get_value("video", "fps", 1)), 0, 2)]
+	if player != null:
+		player.camera.fov = [70.0, 78.0, 90.0, 100.0][clampi(int(graphics.get_value("video", "fov", 1)), 0, 3)]
+		player.camera.far = [260.0, 450.0, 650.0][quality]
+
+func new_world() -> void:
+	var seed_text := seed_field.text.strip_edges()
+	var chosen := randi() if seed_text.is_empty() else seed_text.hash()
+	if seed_text.is_valid_int():
+		chosen = seed_text.to_int()
+	start_world(chosen, {})
+
+func start_world(chosen: int, data: Dictionary) -> void:
+	if world != null:
+		remove_child(world)
+		world.queue_free()
+		remove_child(player)
+		player.queue_free()
+	world_seed = chosen
+	inventory = data.get("inventory", {}).duplicate()
+	removed = data.get("removed", []).duplicate()
+	fires = []
+	daylight = float(data.get("daylight", 0.0))
+	clue_found = bool(data.get("clue", false))
+	world = Terrain.new()
+	add_child(world)
+	world.build(world_seed)
+	props = Props.new()
+	world.add_child(props)
+	props.populate(world, world_seed)
+	for id in removed:
+		props.remove_resource(id)
+	for location in data.get("fires", []):
+		if location is Array and location.size() == 3:
+			spawn_fire(array_to_vector(location))
+	player = Controller.new()
+	player.position = array_to_vector(data.position) if data.has("position") else spawn_point()
+	add_child(player)
+	player.rotation.y = float(data.get("yaw", 0))
+	player.camera.rotation.x = float(data.get("pitch", 0))
+	status.text = "E Collect / inspect    C Craft axe    B Build fire    F5 Save    Esc Menu"
+	update_inventory()
+	apply_graphics()
+	set_playing(true)
+
+func spawn_point() -> Vector3:
+	return Vector3(0, world.height_at(0.0, 0.0) + 1.3, 0)
+
+func array_to_vector(values: Array) -> Vector3:
+	return Vector3(float(values[0]), float(values[1]), float(values[2]))
+
+func save_world() -> void:
+	var p := player.position
+	var snapshot := {"version": Saves.VERSION, "seed": str(world_seed), "position": [p.x, p.y, p.z], "yaw": player.rotation.y, "pitch": player.camera.rotation.x, "inventory": inventory, "removed": removed, "fires": fires, "daylight": daylight, "clue": clue_found}
+	var result := Saves.write(snapshot)
+	status.text = "World saved." if result == OK else "Save failed (%s)." % error_string(result)
+	menu_status.text = status.text
+	refresh_menu()
+
+func load_world() -> void:
+	var data := Saves.read()
+	if data.is_empty():
+		menu_status.text = "No readable save."
+		return
+	start_world(data.seed.to_int(), data)
+
+func set_playing(playing: bool) -> void:
+	player.playing = playing
+	menu.visible = not playing
+	hud.visible = playing
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if playing else Input.MOUSE_MODE_VISIBLE
+	if not playing:
+		refresh_menu()
+
+func looked_at() -> Dictionary:
+	var origin := player.camera.global_position
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin - player.camera.global_basis.z * 5.0)
+	ray.exclude = [player.get_rid()]
+	return world.get_world_3d().direct_space_state.intersect_ray(ray)
+
+func interact(hit: Dictionary) -> void:
+	if hit.is_empty():
+		return
+	var body: Node3D = hit.collider
+	if body.has_meta("pickup"):
+		var kind: String = body.get_meta("pickup")
+		var id: String = body.get_meta("resource_id")
+		var yield_count := 2 if kind == "wood" and int(inventory.get("axe", 0)) > 0 else 1
+		inventory[kind] = int(inventory.get(kind, 0)) + yield_count
+		status.text = "Collected %d %s." % [yield_count, ITEMS.data[kind].name]
+		removed.append(id)
+		props.remove_resource(id)
+		update_inventory()
+	elif body.has_meta("clue"):
+		clue_found = true
+		status.text = "Station 04 log: power failed at dusk. The lower hatch was sealed from inside."
+
+func update_inventory() -> void:
+	inventory_label.text = "SEED %s    WOOD %d    STONE %d    AXE %d" % [world_seed, inventory.get("wood", 0), inventory.get("stone", 0), inventory.get("axe", 0)]
+
+func pay(recipe: String) -> bool:
+	var cost: Dictionary = RECIPES.data[recipe]
+	for item in cost:
+		if int(inventory.get(item, 0)) < int(cost[item]):
+			return false
+	for item in cost:
+		inventory[item] = int(inventory[item]) - int(cost[item])
+	return true
+
+func craft_axe() -> void:
+	if int(inventory.get("axe", 0)) > 0:
+		status.text = "Stone axe already crafted."
+	elif pay("axe"):
+		inventory["axe"] = 1
+		status.text = "Stone axe crafted. It doubles wood collected from logs."
+		update_inventory()
+	else:
+		status.text = "Stone axe needs 2 wood and 2 stone."
+
+func build_fire(hit: Dictionary) -> void:
+	if hit.is_empty() or hit.collider.get_parent().get_parent() != world or hit.normal.y < 0.8 or hit.position.y < 0.25 or hit.position.distance_to(player.position) < 1.4:
+		status.text = "Aim at dry, level ground within reach."
+		return
+	var at: Vector3 = hit.position
+	for placed in fires:
+		if at.distance_to(array_to_vector(placed)) < 1.5:
+			status.text = "Leave room around existing fires."
+			return
+	if not pay("campfire"):
+		status.text = "Campfire needs 3 wood and 2 stone."
+		return
+	spawn_fire(at)
+	status.text = "Campfire built."
+	update_inventory()
+
+func spawn_fire(at: Vector3) -> void:
+	fires.append([at.x, at.y, at.z])
+	var fire := Node3D.new()
+	fire.position = at
+	world.add_child(fire)
+	for index in range(8):
+		var angle := index * TAU / 8.0
+		props.add_box(fire, Vector3(cos(angle) * 0.48, 0.12, sin(angle) * 0.48), Vector3(0.23, 0.23, 0.23), Color("#69706e"), false)
+	props.add_box(fire, Vector3(0, 0.13, 0), Vector3(0.65, 0.2, 0.25), Color("#79462b"), false)
+	props.add_box(fire, Vector3(0, 0.24, 0), Vector3(0.25, 0.17, 0.6), Color("#754a30"), false)
+	var flame := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.22
+	mesh.height = 0.66
+	var glow := props.material(Color("#ff852e"))
+	glow.emission_enabled = true
+	glow.emission = Color("#ff7820")
+	mesh.material = glow
+	flame.mesh = mesh
+	flame.position.y = 0.5
+	fire.add_child(flame)
+	var light := OmniLight3D.new()
+	light.position.y = 0.8
+	light.light_color = Color("#ff914c")
+	light.omni_range = 6.0
+	fire.add_child(light)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if player == null:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		set_playing(menu.visible)
+	elif event.is_action_pressed("save_world") and not menu.visible:
+		save_world()
+
+func _physics_process(_delta: float) -> void:
+	if player == null or menu.visible:
+		return
+	var hit := looked_at()
+	prompt.text = ""
+	if not hit.is_empty():
+		if hit.collider.has_meta("pickup"):
+			prompt.text = "[E] Collect " + ITEMS.data[hit.collider.get_meta("pickup")].name
+		elif hit.collider.has_meta("clue"):
+			prompt.text = "[E] Read station log"
+	if Input.is_action_just_pressed("interact"):
+		interact(hit)
+	if Input.is_action_just_pressed("craft"):
+		craft_axe()
+	if Input.is_action_just_pressed("build"):
+		build_fire(hit)
+	if player.position.y < -14.0:
+		player.position = spawn_point()
+		player.velocity = Vector3.ZERO
+
+func _process(delta: float) -> void:
+	if player == null or menu.visible:
+		return
+	daylight = fposmod(daylight + delta / 480.0, 1.0)
+	var elevation := sin(TAU * daylight + 0.8)
+	sun.rotation_degrees.x = -70.0 * elevation
+	sun.light_energy = maxf(0.0, elevation)
+	var ambient := get_world_3d().environment
+	ambient.ambient_light_energy = lerpf(0.10, 0.62, maxf(0.0, elevation))
+	ambient.sky.sky_material.sky_top_color = Color("#080f26").lerp(Color("#466f9c"), smoothstep(-0.15, 0.22, elevation))
+	ambient.sky.sky_material.sky_horizon_color = Color("#202940").lerp(Color("#99aab3"), smoothstep(-0.15, 0.22, elevation))
+	if benchmark:
+		record_benchmark()
+
+func record_benchmark() -> void:
+	var now := Time.get_ticks_usec()
+	player.rotation.y = (now - warmup_started) * 0.00000065
+	player.camera.rotation.x = -0.13
+	if measure_started == 0:
+		if now - warmup_started >= 2000000:
+			measure_started = now
+		return
+	measured_frames += 1
+	var elapsed := (now - measure_started) / 1000000.0
+	if elapsed < 15.0:
+		return
+	print("BENCHMARK fps=%.2f frames=%d seconds=%.2f" % [measured_frames / elapsed, measured_frames, elapsed])
+	if "--screenshot" in OS.get_cmdline_user_args():
+		get_viewport().get_texture().get_image().save_png("res://.tools/benchmark.png")
+	get_tree().quit()
