@@ -28,6 +28,16 @@ func run() -> void:
 		check(game.player.is_on_floor(), "terrain collision and safe spawn for seed %d" % chosen)
 		check(is_instance_valid(game.props.outpost), "outpost for seed %d" % chosen)
 	check(heights[1] == heights[3] and heights[0] != heights[1], "seed reproducibility and variation")
+	var mouse := InputEventMouseMotion.new()
+	mouse.screen_relative = Vector2(40, -25)
+	var previous_yaw: float = game.player.rotation.y
+	var previous_pitch: float = game.player.camera.rotation.x
+	Input.parse_input_event(mouse)
+	Input.flush_buffered_events()
+	await process_frame
+	check(game.player.rotation.y < previous_yaw and game.player.camera.rotation.x > previous_pitch, "mouse input rotates first-person camera")
+	game.player.rotation.y = previous_yaw
+	game.player.camera.rotation.x = previous_pitch
 	var prior: Vector3 = game.player.position
 	Input.action_press("forward")
 	for tick in range(12):

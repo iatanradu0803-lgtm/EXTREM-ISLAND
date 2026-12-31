@@ -14,12 +14,13 @@ func _ready() -> void:
 	camera.fov = 78.0
 	add_child(camera)
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not playing:
+func _input(event: InputEvent) -> void:
+	if not playing or not event is InputEventMouseMotion:
 		return
-	if event is InputEventMouseMotion:
-		rotate_y(-event.relative.x * 0.002)
-		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.002, -1.5, 1.5)
+	if DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	rotate_y(-event.screen_relative.x * 0.002)
+	camera.rotation.x = clampf(camera.rotation.x - event.screen_relative.y * 0.002, -1.5, 1.5)
 
 func _physics_process(delta: float) -> void:
 	if not playing:

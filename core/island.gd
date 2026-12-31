@@ -130,6 +130,7 @@ func create_menu() -> void:
 func create_hud() -> void:
 	add_child(hud)
 	var layout := Control.new()
+	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(layout)
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var crosshair := Label.new()
