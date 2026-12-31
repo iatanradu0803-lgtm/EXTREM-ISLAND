@@ -41,11 +41,11 @@ func populate(ground: Node3D, world_seed: int) -> void:
 		if y > 1.0 and Vector2(x + 13, z + 14).length() > 5.0:
 			if index < 12:
 				continue
-			add_pickup("scatter_%d" % index, "wood" if index % 2 == 0 else "stone", Vector3(x, y + 0.25, z))
+			add_pickup("scatter_%d" % index, "wood" if index % 2 == 0 else "stone", Vector3(x, y + 0.18, z))
 	for index in range(12):
 		var x := -5.0 + index % 6 * 2.0
 		var z := -5.0 - floorf(index / 6.0) * 2.0
-		add_pickup("start_%d" % index, "wood" if index % 2 == 0 else "stone", Vector3(x, ground.height_at(x, z) + 0.3, z))
+		add_pickup("start_%d" % index, "wood" if index % 2 == 0 else "stone", Vector3(x, ground.height_at(x, z) + 0.18, z))
 	create_outpost()
 
 func batch(mesh: Mesh, transforms: Array[Transform3D], offset: float) -> void:
@@ -68,6 +68,7 @@ func material(color: Color) -> StandardMaterial3D:
 func add_pickup(id: String, kind: String, at: Vector3) -> void:
 	var body := StaticBody3D.new()
 	body.position = at
+	body.collision_layer = 2
 	body.set_meta("pickup", kind)
 	body.set_meta("resource_id", id)
 	add_child(body)
@@ -101,6 +102,7 @@ func create_outpost() -> void:
 	var center := Vector3(-13, terrain.height_at(-13, -14) + 1.4, -14)
 	var shelter := StaticBody3D.new()
 	shelter.position = center
+	shelter.collision_layer = 2
 	add_child(shelter)
 	var steel := Color("#4b595c")
 	add_box(shelter, Vector3(0, -0.15, 0), Vector3(5, 0.3, 5), steel, true)
@@ -126,6 +128,7 @@ func create_outpost() -> void:
 	for x in [-1.4, 1.4]:
 		add_box(shelter, Vector3(x, 0.28, -1.7), Vector3(0.68, 0.56, 0.65), Color("#5d6656"), true)
 	outpost = StaticBody3D.new()
+	outpost.collision_layer = 2
 	outpost.position = center + Vector3(0, 0.6, -1.5)
 	outpost.set_meta("clue", true)
 	add_child(outpost)

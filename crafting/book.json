@@ -1,0 +1,10 @@
+[
+ {"category":"Tools","id":"axe","name":"Stone Axe","cost":{"wood":2,"stone":2},"kind":"craft","description":"Doubles wood collected from logs when equipped."},
+ {"category":"Weapons","id":"spear","name":"Wooden Spear","cost":{"wood":2,"stone":1},"kind":"craft","description":"A thrusting tool. Use it to strike an alarm trap from a distance."},
+ {"category":"Shelters","id":"shelter","name":"Lean-to","cost":{"wood":4,"stone":1},"kind":"build","description":"Walk under the roof for cover; the structure persists."},
+ {"category":"Campfires","id":"campfire","name":"Campfire","cost":{"wood":3,"stone":2},"kind":"build","description":"Lights up the surrounding area. Interact to extinguish or relight."},
+ {"category":"Storage","id":"cache","name":"Wood Cache","cost":{"wood":3},"kind":"build","description":"Interact to deposit one wood. Secondary Action withdraws one."},
+ {"category":"Structures","id":"wall","name":"Timber Wall","cost":{"wood":3,"stone":1},"kind":"build","description":"A solid barrier you can rotate before placing."},
+ {"category":"Traps","id":"alarm","name":"Trip Alarm","cost":{"wood":2,"stone":2},"kind":"build","description":"Trips when crossed. Interact to reset it."},
+ {"category":"Survival","id":"torch","name":"Hand Torch","cost":{"wood":1,"stone":1},"kind":"craft","description":"Equip for light. Use toggles the flame."}
+]

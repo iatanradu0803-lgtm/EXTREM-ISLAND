@@ -6,6 +6,10 @@ const Props = preload("res://world/props.gd")
 const Saves = preload("res://saves/store.gd")
 const ITEMS = preload("res://inventory/items.json")
 const RECIPES = preload("res://crafting/recipes.json")
+const FieldKit = preload("res://ui/field_kit.gd")
+const GENERATOR_VERSION := 2
+
+var kit: FieldKit
 const SETTINGS_PATH := "user://graphics.cfg"
 
 var menu := CanvasLayer.new()
@@ -17,6 +21,7 @@ var load_button: Button
 var save_button: Button
 var status := Label.new()
 var prompt := Label.new()
+var crosshair := Label.new()
 var inventory_label := Label.new()
 var inventory: Dictionary = {}
 var removed: Array = []
@@ -35,11 +40,17 @@ var measured_frames := 0
 var benchmark := false
 
 func _ready() -> void:
-	for binding in [["forward", KEY_W], ["back", KEY_S], ["left", KEY_A], ["right", KEY_D], ["sprint", KEY_SHIFT], ["jump", KEY_SPACE], ["interact", KEY_E], ["craft", KEY_C], ["build", KEY_B], ["save_world", KEY_F5]]:
+	for binding in [["forward", KEY_W], ["back", KEY_S], ["left", KEY_A], ["right", KEY_D], ["sprint", KEY_SHIFT], ["jump", KEY_SPACE], ["interact", KEY_E], ["craft", KEY_C], ["build", KEY_B], ["save_world", KEY_F5], ["crouch", KEY_CTRL], ["inventory", KEY_I], ["page_previous", KEY_Q], ["page_next", KEY_R], ["rotate_blueprint", KEY_R]]:
 		bind_key(binding[0], binding[1])
 	create_lighting()
 	create_menu()
 	create_hud()
+	bind_mouse("primary", MOUSE_BUTTON_LEFT)
+	bind_mouse("secondary", MOUSE_BUTTON_RIGHT)
+	kit = FieldKit.new()
+	add_child(kit)
+	kit.setup(self, hud)
+	menu.layer = 4
 	graphics.load(SETTINGS_PATH)
 	apply_graphics()
 	if "--benchmark" in OS.get_cmdline_user_args():
@@ -60,6 +71,14 @@ func bind_key(action: StringName, code: Key) -> void:
 	var key := InputEventKey.new()
 	key.physical_keycode = code
 	InputMap.action_add_event(action, key)
+
+func bind_mouse(action: StringName, button_index: MouseButton) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	var event := InputEventMouseButton.new()
+	event.button_index = button_index
+	InputMap.action_add_event(action, event)
 
 func create_lighting() -> void:
 	var scene_environment := WorldEnvironment.new()
@@ -133,7 +152,6 @@ func create_hud() -> void:
 	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(layout)
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var crosshair := Label.new()
 	layout.add_child(crosshair)
 	crosshair.text = "+"
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -200,13 +218,23 @@ func start_world(chosen: int, data: Dictionary) -> void:
 		props.remove_resource(id)
 	for location in data.get("fires", []):
 		if location is Array and location.size() == 3:
-			spawn_fire(array_to_vector(location))
+			var fire_at := array_to_vector(location)
+			if int(data.get("generator", 1)) < GENERATOR_VERSION:
+				fire_at.y = world.height_at(fire_at.x, fire_at.z)
+			spawn_fire(fire_at)
 	player = Controller.new()
 	player.position = array_to_vector(data.position) if data.has("position") else spawn_point()
+	if data.has("position") and int(data.get("generator", 1)) < GENERATOR_VERSION:
+		var at := player.position
+		var ground := world.height_at(at.x, at.z)
+		player.position.y = ground + clampf(at.y - world.legacy_height(at.x, at.z), 0.96, 3.0)
+	player.collision_layer = 4
+	player.collision_mask = 3
 	add_child(player)
 	player.rotation.y = float(data.get("yaw", 0))
 	player.camera.rotation.x = float(data.get("pitch", 0))
-	status.text = "E Collect / inspect    C Craft axe    B Build fire    F5 Save    Esc Menu"
+	kit.reset(data)
+	status.text = "F5 Save   ·   C Craft axe"
 	update_inventory()
 	apply_graphics()
 	set_playing(true)
@@ -220,6 +248,8 @@ func array_to_vector(values: Array) -> Vector3:
 func save_world() -> void:
 	var p := player.position
 	var snapshot := {"version": Saves.VERSION, "seed": str(world_seed), "position": [p.x, p.y, p.z], "yaw": player.rotation.y, "pitch": player.camera.rotation.x, "inventory": inventory, "removed": removed, "fires": fires, "daylight": daylight, "clue": clue_found}
+	snapshot["generator"] = GENERATOR_VERSION
+	kit.serialize(snapshot)
 	var result := Saves.write(snapshot)
 	status.text = "World saved." if result == OK else "Save failed (%s)." % error_string(result)
 	menu_status.text = status.text
@@ -233,6 +263,9 @@ func load_world() -> void:
 	start_world(data.seed.to_int(), data)
 
 func set_playing(playing: bool) -> void:
+	if not playing:
+		kit.close_panels()
+		kit.cancel_preview()
 	player.playing = playing
 	menu.visible = not playing
 	hud.visible = playing
@@ -240,9 +273,9 @@ func set_playing(playing: bool) -> void:
 	if not playing:
 		refresh_menu()
 
-func looked_at() -> Dictionary:
+func looked_at(distance: float = 5.0) -> Dictionary:
 	var origin := player.camera.global_position
-	var ray := PhysicsRayQueryParameters3D.create(origin, origin - player.camera.global_basis.z * 5.0)
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin - player.camera.global_basis.z * distance, 3)
 	ray.exclude = [player.get_rid()]
 	return world.get_world_3d().direct_space_state.intersect_ray(ray)
 
@@ -250,10 +283,13 @@ func interact(hit: Dictionary) -> void:
 	if hit.is_empty():
 		return
 	var body: Node3D = hit.collider
+	if kit.interact(body):
+		return
 	if body.has_meta("pickup"):
+		kit.view.action("collect")
 		var kind: String = body.get_meta("pickup")
 		var id: String = body.get_meta("resource_id")
-		var yield_count := 2 if kind == "wood" and int(inventory.get("axe", 0)) > 0 else 1
+		var yield_count := 2 if kind == "wood" and kit.equipped == "axe" else 1
 		inventory[kind] = int(inventory.get(kind, 0)) + yield_count
 		status.text = "Collected %d %s." % [yield_count, ITEMS.data[kind].name]
 		removed.append(id)
@@ -280,6 +316,7 @@ func craft_axe() -> void:
 		status.text = "Stone axe already crafted."
 	elif pay("axe"):
 		inventory["axe"] = 1
+		kit.set_equipped("axe")
 		status.text = "Stone axe crafted. It doubles wood collected from logs."
 		update_inventory()
 	else:
@@ -331,6 +368,9 @@ func spawn_fire(at: Vector3) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if player == null:
 		return
+	if kit.read_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
 		set_playing(menu.visible)
 	elif event.is_action_pressed("save_world") and not menu.visible:
@@ -339,6 +379,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	if player == null or menu.visible:
 		return
+	if kit.book_open or kit.inventory_open:
+		return
 	var hit := looked_at()
 	prompt.text = ""
 	if not hit.is_empty():
@@ -346,17 +388,20 @@ func _physics_process(_delta: float) -> void:
 			prompt.text = "[E] Collect " + ITEMS.data[hit.collider.get_meta("pickup")].name
 		elif hit.collider.has_meta("clue"):
 			prompt.text = "[E] Read station log"
-	if Input.is_action_just_pressed("interact"):
-		interact(hit)
-	if Input.is_action_just_pressed("craft"):
-		craft_axe()
-	if Input.is_action_just_pressed("build"):
-		build_fire(hit)
+		elif hit.collider.has_meta("build_id"):
+			prompt.text = "[%s] Interact   ·   [%s] Secondary" % [kit.key_for("interact"), kit.key_for("secondary")]
+	if kit.pending.is_empty():
+		if Input.is_action_just_pressed("interact"):
+			interact(hit)
+		if Input.is_action_just_pressed("craft"):
+			craft_axe()
+	kit.physics_update(hit)
 	if player.position.y < -14.0:
 		player.position = spawn_point()
 		player.velocity = Vector3.ZERO
 
 func _process(delta: float) -> void:
+	kit.begin_frame(delta)
 	if player == null or menu.visible:
 		return
 	daylight = fposmod(daylight + delta / 480.0, 1.0)

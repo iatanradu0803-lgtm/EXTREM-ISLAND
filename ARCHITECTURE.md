@@ -6,4 +6,7 @@
 - `player/controller.gd` definește camera și mișcarea first-person.
 - `inventory/items.json` și `crafting/recipes.json` declară obiectele și costurile.
 - `saves/store.gd` gestionează formatul JSON versionat, scrierea prin fișier temporar și copia de rezervă.
-- `tests/acceptance.gd` rulează în Godot headless cu slot de test separat.
+- `ui/field_kit.gd` conectează HUD-ul, inventarul, catalogul și fluxul de amplasare.
+- `player/viewmodel.gd` randează mâinile, echipamentul și cartea într-un SubViewport cu lumea sa 3D.
+- `building/models.gd` reutilizează geometria originală pentru ilustrații, previzualizări și construcțiile finale.
+- `tests/acceptance.gd` verifică fluxul inițial, iar `tests/field_kit.gd` verifică funcțiile noi și permite capturi în Godot grafic.

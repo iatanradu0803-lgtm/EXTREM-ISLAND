@@ -7,7 +7,8 @@ var noise := FastNoiseLite.new()
 
 func build(world_seed: int) -> void:
 	noise.seed = world_seed
-	noise.frequency = 0.012
+	noise.frequency = 0.007
+	noise.fractal_octaves = 2
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	for z in range(-EXTENT, EXTENT, CHUNK):
@@ -29,8 +30,17 @@ func height_at(x: float, z: float) -> float:
 	var radius := Vector2(x, z).length()
 	var coast := 19.0 - radius * 0.105
 	var inland := maxf(0.0, 1.0 - radius / 234.0)
-	var terrain_height := coast + noise.get_noise_2d(x, z) * (4.0 + 34.0 * inland)
-	return lerpf(16.0, terrain_height, smoothstep(25.0, 60.0, radius))
+	var terrain_height := coast + noise.get_noise_2d(x, z) * (3.0 + 22.0 * inland)
+	return lerpf(16.0, terrain_height, smoothstep(24.0, 62.0, radius))
+
+func legacy_height(x: float, z: float) -> float:
+	var old_noise := FastNoiseLite.new()
+	old_noise.seed = noise.seed
+	old_noise.frequency = 0.012
+	var radius := Vector2(x, z).length()
+	var inland := maxf(0.0, 1.0 - radius / 234.0)
+	var height := 19.0 - radius * 0.105 + old_noise.get_noise_2d(x, z) * (4.0 + 34.0 * inland)
+	return lerpf(16.0, height, smoothstep(25.0, 60.0, radius))
 
 func build_chunk(origin_x: int, origin_z: int, material: Material) -> void:
 	var surface := SurfaceTool.new()
@@ -48,6 +58,7 @@ func build_chunk(origin_x: int, origin_z: int, material: Material) -> void:
 	chunk.mesh = surface.commit()
 	add_child(chunk)
 	chunk.create_trimesh_collision()
+	chunk.get_child(0).set_meta("ground", true)
 
 func add_vertex(surface: SurfaceTool, point: Vector2) -> void:
 	var y := height_at(point.x, point.y)
