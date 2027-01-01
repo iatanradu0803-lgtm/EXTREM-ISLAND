@@ -4,7 +4,19 @@
 
 [Windows download](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/latest) · [Player POV and story](STORY.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Română](#română)
 
-![EXTREM ISLAND first-person gameplay](docs/gameplay.png)
+![EXTREM ISLAND v0.2.5 first-person gameplay with rigged hands and a stone axe](docs/v0.2.5/01-axe-and-rigged-hands.png)
+
+## From the v0.2.5 update
+
+The new rigged hands use separate poses for wood and stone. Press **F10** in a loaded world to open Admin Mode, add items, or toggle God Mode.
+
+| Wood grip | Stone grip |
+| --- | --- |
+| ![Wood supported by the player's palm](docs/v0.2.5/02-wood-grip.png) | ![Stone held in the player's open palm](docs/v0.2.5/03-stone-grip.png) |
+
+![Admin Mode panel with the God Mode switch enabled](docs/v0.2.5/04-admin-and-god-mode.png)
+
+[Full v0.2.5 release notes](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/tag/v0.2.5)
 
 ## Your first night
 
