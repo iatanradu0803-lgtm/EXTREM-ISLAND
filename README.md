@@ -6,12 +6,29 @@
 
 ## v0.3.0 — Character & World Realism Update
 
-Compared with v0.2.5, this preview adds a rigged, visible first-person body; configurable grips and timed attacks; a textured torch with animated fire; and an interactive backpack. Hunger, stamina, berries and rain join the survival loop. Timber, rock, beach and forest-floor surfaces use 1K materials. The procedural island is still generated from the same seed.
+### What changed
+
+- **First-person character.** Look down to see the animated body, legs, and boots. Rigged hands use separate grips for tools, wood, and stone. Attacks now have wind-up, impact, and recovery.
+- **Backpack and torch.** Equip, craft, eat, reorder occupied slots, and drop single items from stacks in the four-slot backpack. The torch has a textured handle, animated flame, sparks, and local lighting.
+- **Survival.** Hunger, stamina, and edible berries expand the survival loop. Rain increases cold exposure outdoors, and older saves load with defaults for the new stats.
+- **Island.** Textured terrain, branched pines, grass, boulders, shoreline foam, and updated sky and weather effects refresh the procedural island. Station 04 has more industrial detail.
+- **Testing tools.** Press F10 for local Admin Mode to spawn items, change time or weather, teleport, fly, or enable noclip. God Mode also protects hunger and stamina.
+- **Fixes.** Backpack clicks no longer attack the world, world clicks no longer cycle equipment, and switching slots cancels a pending attack.
 
 | v0.2.5 · Before | v0.3.0 · After |
 | --- | --- |
 | ![v0.2.5 daytime forest](docs/v0.3.0/before/06-forest.png) | ![v0.3.0 daytime forest with textured ground and branched pines](docs/v0.3.0/after/06-forest.png) |
 | ![v0.2.5 night with a held torch](docs/v0.3.0/before/04-torch-night.png) | ![v0.3.0 night with the animated torch](docs/v0.3.0/after/04-torch-night.png) |
+
+### More v0.3.0 screenshots
+
+| First-person body when looking down | Interactive backpack |
+| --- | --- |
+| ![Visible trousers and boots in first person](docs/v0.3.0/after/02-body-look-down.png) | ![Open backpack with item slots and actions](docs/v0.3.0/after/05-backpack.png) |
+
+| Updated Station 04 | Coastline and ocean |
+| --- | --- |
+| ![Industrial details at Station 04](docs/v0.3.0/after/07-station.png) | ![Textured shoreline and ocean in v0.3.0](docs/v0.3.0/after/08-shore.png) |
 
 [Full before-and-after gallery](docs/v0.3.0/VISUALS.md) · [Changelog, tests and known issues](CHANGELOG.md) · [Third-party assets and licenses](THIRD_PARTY_NOTICES.md)
 
