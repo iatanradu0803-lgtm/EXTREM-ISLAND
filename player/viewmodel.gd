@@ -12,7 +12,13 @@ var pack_open := false
 var pack_mix := 0.0
 var pack := Node3D.new()
 var pack_flap := Node3D.new()
+const Grips = preload("res://player/item_grips.gd")
+const HeldTorch = preload("res://player/held_torch.gd")
+
 var tool := Node3D.new()
+var torch_model: HeldTorch
+var fire_on := true
+var quality := 0
 var book := Node3D.new()
 var page := Node3D.new()
 var right_page := Node3D.new()
@@ -24,6 +30,10 @@ var description := Label3D.new()
 var open := false
 var visible_mix := 0.0
 var action_time := 0.0
+var action_rate := 3.6
+var strike_ratio := 0.4
+var attack_item := ""
+var breaths := 0.0
 var action_kind := ""
 var equip_time := 0.0
 var page_motion := 0.0
@@ -143,31 +153,23 @@ func equip(id: String) -> void:
 	for child in tool.get_children():
 		tool.remove_child(child)
 		child.queue_free()
+	torch_model = null
 	if id == "wood" or id == "stone":
 		create_held_resource(id)
+	elif id == "torch":
+		torch_model = HeldTorch.new()
+		tool.add_child(torch_model)
 	else:
 		Models.populate(tool, id)
-	match id:
-		"axe":
-			tool.position = Vector3(-0.01, 0.045, -0.09)
-			tool.rotation = Vector3(-0.34, 0.08, -0.29)
-		"spear":
-			tool.position = Vector3(-0.01, 0.03, -0.13)
-			tool.rotation = Vector3(-1.04, 0.13, -0.16)
-		"torch":
-			tool.position = Vector3(-0.02, 0.045, -0.09)
-			tool.rotation = Vector3(-0.17, 0.0, -0.17)
-		"wood":
-			tool.position = Vector3(-0.035, 0.057, -0.092)
-			tool.rotation = Vector3(0.13, 0.0, 1.37)
-		"stone":
-			tool.position = Vector3(-0.033, 0.051, -0.093)
-			tool.rotation = Vector3(0.1, 0.3, 0.16)
-	tool.scale = Vector3.ONE * 0.5
+	var grip := Grips.profile(id)
+	tool.position = grip.position
+	tool.rotation = grip.rotation
+	tool.scale = Vector3.ONE * float(grip.scale)
 
 func create_held_resource(id: String) -> void:
 	if id == "wood":
 		var bark := Models.limb(tool, Vector3.ZERO, 0.065, 0.29, Models.WOOD)
+		bark.material_override = HeldTorch.Forest.bark_material()
 		Models.limb(bark, Vector3.UP * 0.146, 0.047, 0.003, Models.SAND)
 		Models.limb(bark, Vector3.DOWN * 0.146, 0.054, 0.003, Models.SAND)
 	else:
@@ -176,9 +178,16 @@ func create_held_resource(id: String) -> void:
 		stone.height = 0.118
 		stone.radial_segments = 6
 		stone.rings = 2
-		Models.model(tool, stone, Vector3.ZERO, Models.STEEL)
+		Models.model(tool, stone, Vector3.ZERO, Models.STEEL).material_override = HeldTorch.Forest.stone_material()
+
+func attack(id: String, timings: Vector2) -> void:
+	action("attack")
+	attack_item = id
+	action_rate = 1.0 / timings.y
+	strike_ratio = timings.x / timings.y
 
 func action(kind: String) -> void:
+	action_rate = 3.6
 	action_kind = kind
 	action_time = 1.0
 
@@ -197,6 +206,8 @@ func update_pose(delta: float, obstruction: float) -> void:
 	pack_mix = move_toward(pack_mix, 1.0 if pack_open else 0.0, delta * 4.0)
 	var packing := smoothstep(0.0, 1.0, pack_mix)
 	tool.visible = blend < 0.30 and packing < 0.30
+	if is_instance_valid(torch_model):
+		torch_model.update_flame(delta, fire_on and tool.visible, sway, quality)
 	pack.visible = packing > 0.015
 	pack.position = Vector3(0, lerpf(-0.74, -0.35, packing), -1.15)
 	pack.rotation.x = lerpf(0.65, 0.21, packing)
@@ -205,17 +216,28 @@ func update_pose(delta: float, obstruction: float) -> void:
 	book.rotation.x = lerpf(0.80, -0.07, blend)
 	right_page.rotation.y = -2.35 * (1.0 - blend) + sin(page_motion * PI) * 1.14
 	page_motion = move_toward(page_motion, 0.0, delta * 3.5)
-	action_time = move_toward(action_time, 0.0, delta * 3.6)
+	action_time = move_toward(action_time, 0.0, delta * action_rate)
 	equip_time = move_toward(equip_time, 0.0, delta * 4.4)
 	var swing := sin(action_time * PI)
-	var reach := swing * (0.29 if action_kind == "attack" else 0.18)
+	var reach := swing * 0.18
+	var windup := 0.0
+	var strike := 0.0
+	if action_kind == "attack" and action_time > 0.0:
+		var progress := 1.0 - action_time
+		windup = sin(PI * clampf(progress / strike_ratio, 0.0, 1.0))
+		strike = 1.0 - smoothstep(strike_ratio, 0.89, progress) if progress >= strike_ratio else smoothstep(strike_ratio * 0.60, strike_ratio, progress)
+		reach = strike * (0.34 if attack_item == "spear" else 0.20) - windup * 0.08
+	breaths += delta
+	var breathing := sin(breaths * 2.15) * 0.007
+	var axe_arc := (windup * 0.23 - strike * 0.13) if attack_item == "axe" else 0.0
 	var crafting := swing if action_kind == "craft" else 0.0
 	var gathering := swing if action_kind == "collect" else 0.0
+	var eating := swing if action_kind == "eat" else 0.0
 	var withdrawal := obstruction * 0.13
-	var left_pose := base_left + Vector3(sway.x * 0.4 + 0.13 * packing + crafting * 0.14, stride - withdrawal + packing * 0.015, -0.045 * packing - crafting * 0.13)
-	var holding_resource := equipped in ["wood", "stone"]
+	var left_pose := base_left + Vector3(sway.x * 0.4 + 0.13 * packing + crafting * 0.14, stride + breathing - withdrawal + packing * 0.015, -0.045 * packing - crafting * 0.13)
+	var holding_resource := equipped in ["wood", "stone", "berries"]
 	var held_height := 0.068 if holding_resource else (0.039 if not equipped.is_empty() else 0.0)
-	var right_pose := base_right + Vector3(sway.x * 0.45 - 0.13 * packing - crafting * 0.11, -stride - withdrawal - sin(equip_time * PI) * 0.15 + packing * 0.015 + crafting * 0.09 + held_height * (1.0 - packing), -reach - packing * 0.045)
+	var right_pose := base_right + Vector3(sway.x * 0.45 - 0.13 * packing - crafting * 0.11, -stride + breathing + axe_arc - withdrawal - sin(equip_time * PI) * 0.15 + packing * 0.015 + crafting * 0.09 + held_height * (1.0 - packing) + eating * 0.31, -reach - packing * 0.045 + eating * 0.21)
 	left_arm.position = left_arm.position.lerp(left_pose.lerp(book.position + Vector3(-0.32, -0.244, 0.16), blend), weight)
 	right_arm.position = right_arm.position.lerp(right_pose.lerp(book.position + Vector3(0.32, -0.244, 0.16), blend), weight)
 	left_arm.rotation.z = lerpf(-0.22, -0.39, blend)
@@ -223,10 +245,8 @@ func update_pose(delta: float, obstruction: float) -> void:
 
 	var left_direction := Vector3(0.19 + 0.15 * packing, 0.11 + 0.10 * crafting, -1.0).lerp(Vector3(0.38, 0.95, -0.34), blend)
 	var carry := (1.0 - maxf(blend, packing)) if holding_resource else 0.0
-	var right_direction := Vector3(-0.19 - 0.15 * packing, 0.11 + 0.12 * crafting, -1.0)
+	var right_direction := Vector3(-0.19 - 0.15 * packing, 0.11 + 0.12 * crafting + axe_arc * 2.0, -1.0)
 	right_direction = right_direction.lerp(Vector3(-0.42, 0.03, -1.0), carry).lerp(Vector3(-0.38, 0.95, -0.34), blend)
-	var right_grip := 0.86 if not equipped.is_empty() else 0.21
-	if equipped == "wood" or equipped == "stone":
-		right_grip = 0.31
+	var right_grip := float(Grips.profile(equipped).curl) + (0.70 * strike if equipped.is_empty() else 0.0)
 	hands.pose(0, left_arm.position, left_direction, lerpf(-0.22, -0.5, blend), 0.20 + 0.30 * blend + 0.32 * crafting)
-	hands.pose(1, right_arm.position, right_direction, lerpf(0.22 + swing * 0.35, 0.5, blend) + carry * 2.63, clampf(lerpf(right_grip, 0.46, maxf(blend, packing)) + 0.27 * gathering, 0.0, 1.0))
+	hands.pose(1, right_arm.position, right_direction, lerpf(0.22 + swing * 0.12 + axe_arc * 2.8, 0.5, blend) + carry * 2.63, clampf(lerpf(right_grip, 0.46, maxf(blend, packing)) + 0.27 * gathering, 0.0, 1.0))

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.0
+
+- Corp first-person cu rig și stări de mers, alergare, ghemuire, salt și aterizare.
+- Prize configurabile, atac cu faze și impact întârziat. Clickurile nu mai schimbă itemul.
+- Torță cu flacără animată, fum, scântei și lumină locală.
+- Teren PBR, pădure instanțiată, ocean animat și detalii la Stația 04.
+- Rucsac interactiv, reordonare prin tragere, obiecte cu pictograme, mâncare și stamina.
+- Unelte suplimentare de test local în Admin Mode.
+
 ## v0.2.5
 
 Panou local F10 pentru resurse, unelte și God Mode. Ajutorul apare sub controale.

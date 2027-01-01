@@ -41,6 +41,15 @@ static func block(parent: Node3D, at: Vector3, size: Vector3, color: Color, soli
 
 static func populate(parent: Node3D, id: String, solid := false) -> void:
 	match id:
+		"berries":
+			var berry := SphereMesh.new()
+			berry.radius = 0.066
+			berry.height = 0.13
+			berry.radial_segments = 8
+			berry.rings = 4
+			for i in range(5):
+				var angle := TAU * i / 5.0
+				model(parent, berry, Vector3(cos(angle) * 0.065, (i % 2) * 0.045, sin(angle) * 0.065), Color("#934252"))
 		"wood":
 			limb(parent, Vector3.ZERO, 0.11, 0.40, WOOD)
 		"stone":
@@ -57,7 +66,7 @@ static func populate(parent: Node3D, id: String, solid := false) -> void:
 				blade.radial_segments = 4
 				model(parent, blade, Vector3(0, 0.57, 0), STEEL)
 			else:
-				mesh_box(parent, Vector3(0, 0.31, 0.0), Vector3(0.14, 0.17, 0.14), Color("#e17839"))
+				limb(parent, Vector3(0, 0.31, 0), 0.072, 0.17, Color("#695441"))
 		"campfire":
 			for index in range(8):
 				var angle := index * TAU / 8.0

@@ -18,6 +18,10 @@ The new rigged hands use separate poses for wood and stone. Press **F10** in a l
 
 [Full v0.2.5 release notes](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/tag/v0.2.5)
 
+## Local v0.3.0 development build
+
+The character now shows a rigged torso, legs and boots when looking down. The torch uses an animated flame; the backpack supports click-to-equip, drag-to-reorder and dropping one item from a stack. F10 opens the local development menu.
+
 ## Your first night
 
 > I woke up on an island with salt on my lips and no memory of how I got ashore. The last entry at Station 04 says the power failed at dusk. Tonight I need fresh water, wood, and a fire. Tomorrow I can find out what happened here.

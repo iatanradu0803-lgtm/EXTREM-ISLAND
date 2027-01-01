@@ -1,5 +1,6 @@
 extends Node3D
 
+const Forest = preload("res://world/forest_mesh.gd")
 const Models = preload("res://building/models.gd")
 
 var trees: Dictionary = {}
@@ -65,14 +66,12 @@ func spawn_tree(id: String, at: Vector3) -> void:
 	var trunk := Node3D.new()
 	trunk.name = "Tree"
 	body.add_child(trunk)
-	Models.limb(trunk, Vector3.UP * 1.50, 0.23, 3.0, Color("#69503b"))
-	for index in range(3):
-		var canopy := CylinderMesh.new()
-		canopy.top_radius = 0.05
-		canopy.bottom_radius = 1.43 - 0.28 * index
-		canopy.height = 2.15
-		canopy.radial_segments = 7
-		Models.model(trunk, canopy, Vector3.UP * (2.95 + index * 0.72), Color("#315b42").lightened(index * 0.035))
+	var pine_meshes := Forest.pine()
+	for mesh in pine_meshes:
+		var visual := MeshInstance3D.new()
+		visual.mesh = mesh
+		visual.scale = Vector3.ONE * 0.83
+		trunk.add_child(visual)
 	var collider := CollisionShape3D.new()
 	collider.name = "TrunkCollision"
 	var shape := CylinderShape3D.new()

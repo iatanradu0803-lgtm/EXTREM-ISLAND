@@ -35,7 +35,7 @@ func run() -> void:
 	game.start_world(42, {})
 	game.player.set_process_input(false)
 	await ticks(30)
-	check(game.survival_bars.size() == 3 and game.survival_labels[0].text.begins_with("Health"), "three survival HUD bars")
+	check(game.survival_bars.size() == 5 and game.survival_labels[0].text.begins_with("Health"), "five survival HUD bars")
 	var spring: StaticBody3D = game.forage.spring
 	var mark := spring.global_position
 	game.player.position = mark + Vector3(0, 0.94, 2.1)
@@ -65,7 +65,7 @@ func run() -> void:
 		Input.action_press("primary")
 		await ticks(2)
 		Input.action_release("primary")
-		await ticks(2)
+		await ticks(37)
 	check(int(game.forage.damage.get("0", 0)) == 3 and int(game.inventory.get("wood", 0)) == 6, "axe strikes fell pine and grant wood once")
 	game.chop_tree(tree)
 	check(int(game.inventory.get("wood", 0)) == 6, "felled tree cannot grant duplicate wood")
