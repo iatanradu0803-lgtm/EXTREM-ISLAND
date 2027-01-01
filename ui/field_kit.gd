@@ -179,6 +179,7 @@ func close_panels() -> void:
 		card.hide()
 	if view != null:
 		view.open = false
+		view.pack_open = false
 	if inventory_panel.get_parent() != null:
 		inventory_panel.get_parent().hide()
 
@@ -210,6 +211,7 @@ func read_input(event: InputEvent) -> bool:
 		close_panels()
 		cancel_preview()
 		inventory_open = opening
+		view.pack_open = opening
 		inventory_panel.get_parent().visible = opening
 		refresh_inventory()
 		sync_movement()
@@ -262,6 +264,7 @@ func select_recipe(recipe: Dictionary) -> void:
 	game.collect_stack(recipe.id, 1)
 	set_equipped(recipe.id)
 	game.update_inventory()
+	view.action("craft")
 	game.status.text = recipe.name + " crafted."
 	refresh_book(false)
 

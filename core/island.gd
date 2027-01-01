@@ -508,6 +508,7 @@ func craft_axe() -> void:
 	elif can_add_stack("axe", RECIPES.data["axe"]) and pay("axe"):
 		collect_stack("axe", 1)
 		kit.set_equipped("axe")
+		kit.view.action("craft")
 		status.text = "Stone axe crafted. It doubles wood collected from logs."
 		update_inventory()
 	else:
