@@ -1,71 +1,51 @@
 # EXTREM ISLAND
 
-**An open-source, first-person survival game built with Godot 4.8 and GDScript.** Explore a procedural island, find fresh water, and prepare for the first night. The game runs offline and welcomes community contributions.
+**An early-stage, open-source first-person survival game built with Godot Engine 4.8 and GDScript, with help from AI and Codex.** Explore a procedural island, find fresh water, and prepare for the first night. The game runs offline.
 
-[Windows download](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/latest) · [Player POV and story](STORY.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Română](#română)
+[Download the v0.3.0 Windows preview](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/tag/v0.3.0) · [Stable v0.2.5 release](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/tag/v0.2.5) · [Player POV and story](STORY.md) · [Contributing](CONTRIBUTING.md)
 
-![EXTREM ISLAND v0.2.5 first-person gameplay with rigged hands and a stone axe](docs/v0.2.5/01-axe-and-rigged-hands.png)
+## v0.3.0 — Character & World Realism Update
 
-## From the v0.2.5 update
+Compared with v0.2.5, this preview adds a rigged, visible first-person body; configurable grips and timed attacks; a textured torch with animated fire; and an interactive backpack. Hunger, stamina, berries and rain join the survival loop. Timber, rock, beach and forest-floor surfaces use 1K materials. The procedural island is still generated from the same seed.
 
-The new rigged hands use separate poses for wood and stone. Press **F10** in a loaded world to open Admin Mode, add items, or toggle God Mode.
-
-| Wood grip | Stone grip |
+| v0.2.5 · Before | v0.3.0 · After |
 | --- | --- |
-| ![Wood supported by the player's palm](docs/v0.2.5/02-wood-grip.png) | ![Stone held in the player's open palm](docs/v0.2.5/03-stone-grip.png) |
+| ![v0.2.5 daytime forest](docs/v0.3.0/before/06-forest.png) | ![v0.3.0 daytime forest with textured ground and branched pines](docs/v0.3.0/after/06-forest.png) |
+| ![v0.2.5 night with a held torch](docs/v0.3.0/before/04-torch-night.png) | ![v0.3.0 night with the animated torch](docs/v0.3.0/after/04-torch-night.png) |
 
-![Admin Mode panel with the God Mode switch enabled](docs/v0.2.5/04-admin-and-god-mode.png)
-
-[Full v0.2.5 release notes](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/tag/v0.2.5)
-
-## Your first night
-
-> I woke up on an island with salt on my lips and no memory of how I got ashore. The last entry at Station 04 says the power failed at dusk. Tonight I need fresh water, wood, and a fire. Tomorrow I can find out what happened here.
-
-- Explore a seed-based island and find the Station 04 field log.
-- Drink from the spring, manage body temperature and hydration, and recover near a lit fire.
-- Craft a stone axe, fell interactive pines, and place a campfire or shelter using the 3D survival book.
-- Carry four types of items in the hotbar. Matching resources stack. A save keeps your gear, structures, and the trees you changed.
-
-The current release is a playable prototype. Creatures and expanded story areas are on the roadmap.
+[Full before-and-after gallery](docs/v0.3.0/VISUALS.md) · [Changelog, tests and known issues](CHANGELOG.md) · [Third-party assets and licenses](THIRD_PARTY_NOTICES.md)
 
 ## Play on Windows
 
-Download the Windows x64 ZIP from [Releases](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/latest), extract it, and run **EXTREM ISLAND.exe**. Select **New Game**, or use **Load saved world** if you have a save.
+Download and extract `EXTREM-ISLAND-v0.3.0-Windows-x64.zip` from the v0.3.0 pre-release. Run **EXTREM ISLAND.exe**. The Windows build contains its Godot runtime. Use **New Game** or **Load saved world**.
 
 | Controls | Action |
 | --- | --- |
-| WASD / Mouse | Move / look |
+| WASD / Mouse | Move / look around |
 | Space / Shift / Ctrl | Jump / sprint / crouch |
 | E | Interact, collect, or drink |
-| I / 1–4 / G | Inventory / equip slot / drop equipped stack |
+| I / 1–4 / G | Open backpack / select hotbar slot / drop equipped stack |
 | B / Q / R | Survival book / previous page / next page |
-| Left click / right click | Use or confirm / secondary action or rotate |
+| Left click / right click | Attack, use, or confirm / secondary action or rotate |
 | C / F5 / Esc | Craft stone axe / save / pause |
+| F10 | Open local Admin Mode and toggle God Mode |
 
-## Run from source
+F10 also offers item grants, time and weather changes, teleport, flight and noclip. God Mode resets when you start or load a world.
 
-1. Download or clone this repository.
-2. Open `project.godot` in the standard [Godot 4.8 editor](https://godotengine.org/download/archive/4.8-stable/).
-3. Press **F5**. To build for Windows, install the matching official export templates in Godot and select the **Windows Desktop** preset.
+## Run and contribute
 
-Run the regression tests from the project directory with the Godot console executable.
+Open `project.godot` in the standard [Godot 4.8 editor](https://godotengine.org/download/archive/4.8-stable/) and press **F5**. The project uses the Compatibility renderer. Install the matching official export templates to export the **Windows Desktop** preset.
+
+Run the seven regression suites with the Godot console executable. First import the project once in the editor.
 
 ```text
 godot --headless --path . --script res://tests/acceptance.gd
 godot --headless --path . --script res://tests/field_kit.gd
-godot --headless --path . --script res://tests/survival.gd
 godot --headless --path . --script res://tests/hotbar.gd
+godot --headless --path . --script res://tests/survival.gd
+godot --headless --path . --script res://tests/rigged_hands.gd
+godot --headless --path . --script res://tests/admin.gd
+godot --headless --path . --script res://tests/overhaul.gd
 ```
 
-## Contribute
-
-Fork the repository and open a pull request. Issues with a world seed and reproduction steps are especially helpful. See the [contribution guide](CONTRIBUTING.md), [architecture](ARCHITECTURE.md), [game design](GAME_DESIGN.md), and [changelog](CHANGELOG.md). The project source is MIT-licensed. Engine and dependency credits are in [Third-party notices](THIRD_PARTY_NOTICES.md).
-
-## Română
-
-EXTREM ISLAND este un joc survival first-person, gratuit și open-source. Te trezești pe o insulă necunoscută. Strângi lemn, găsești izvorul și pregătești un foc înainte de prima noapte. Jurnalul din Stația 04 deschide povestea. [Povestea și perspectiva jucătorului](STORY.md)
-
-Descarcă [versiunea Windows](https://github.com/iatanradu0803-lgtm/EXTREM-ISLAND/releases/latest), extrage arhiva și pornește **EXTREM ISLAND.exe**. Cu **B** deschizi cartea, cu **Q/R** schimbi pagina, cu **1–4** echipezi obiectele și cu **F5** salvezi.
-
-Pentru a contribui, deschide `project.godot` în Godot 4.8. Poți raporta probleme, propune funcții sau trimite modificări prin pull request. [Ghidul de contribuții](CONTRIBUTING.md)
+Developers, artists, and modders are welcome to contribute through issues and pull requests. Please include a seed and reproduction steps when reporting a bug. See the [contribution guide](CONTRIBUTING.md), [architecture](ARCHITECTURE.md), and [roadmap](ROADMAP.md). The project source is MIT-licensed. Third-party assets retain their respective licenses.

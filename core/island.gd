@@ -50,7 +50,11 @@ var world: Terrain
 var props: Props
 var player: Controller
 var sun: DirectionalLight3D
+var sky_surface: ShaderMaterial
 var daylight := 0.0
+var rainy := false
+var rain: CPUParticles3D
+var infinite_resources := false
 var world_seed := 0
 var graphics := ConfigFile.new()
 var warmup_started := 0
@@ -78,6 +82,7 @@ func _ready() -> void:
 	admin.grant_requested.connect(admin_grant)
 	admin.protection_requested.connect(set_god_mode)
 	admin.close_requested.connect(set_admin_open.bind(false))
+	admin.test_command.connect(admin_command)
 	menu.layer = 4
 	island_audio = IslandAudio.new()
 	add_child(island_audio)
@@ -117,11 +122,15 @@ func create_lighting() -> void:
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.ambient_light_color = Color("#acc5df")
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	sky_surface = ShaderMaterial.new()
+	sky_surface.shader = preload("res://world/island_sky.gdshader")
+	sky.sky_material = sky_surface
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	settings.sky = sky
 	settings.fog_enabled = true
 	settings.fog_light_color = Color("#708792")
-	settings.fog_density = 0.0015
+	settings.fog_density = 0.0040
 	scene_environment.environment = settings
 	add_child(scene_environment)
 	sun = DirectionalLight3D.new()
@@ -202,7 +211,7 @@ func create_hud() -> void:
 	hotbar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hotbar.offset_left = -200
 	hotbar.offset_right = 200
-	hotbar.offset_top = -87
+	hotbar.offset_top = -105
 	hotbar.offset_bottom = -11
 	hud.hide()
 
@@ -212,7 +221,7 @@ func create_survival_hud(layout: Control) -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_constant_override("separation", 3)
 	layout.add_child(panel)
-	for color in [Color("#da6661"), Color("#75bfde"), Color("#e3b16f")]:
+	for color in [Color("#da6661"), Color("#75bfde"), Color("#e3b16f"), Color("#be8bb5"), Color("#a7c387")]:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.add_child(row)
@@ -240,9 +249,9 @@ func create_survival_hud(layout: Control) -> void:
 		survival_labels.append(label)
 
 func update_survival_hud() -> void:
-	var values := [vitals.health, vitals.hydration, (vitals.temperature - 31.0) / 6.0 * 100.0]
-	var labels := ["Health %d" % roundi(vitals.health), "Hydration %d" % roundi(vitals.hydration), "Body %.1f°C%s" % [vitals.temperature, " · Cold" if vitals.temperature < 35.0 else ""]]
-	for index in range(3):
+	var values := [vitals.health, vitals.hydration, (vitals.temperature - 31.0) / 6.0 * 100.0, vitals.food, vitals.stamina]
+	var labels := ["Health %d" % roundi(vitals.health), "Hydration %d" % roundi(vitals.hydration), "Body %.1f°C%s" % [vitals.temperature, " · Cold" if vitals.temperature < 35.0 else ""], "Food %d" % roundi(vitals.food), "Stamina %d" % roundi(vitals.stamina)]
+	for index in range(survival_bars.size()):
 		survival_bars[index].value = values[index]
 		survival_labels[index].text = labels[index]
 
@@ -260,6 +269,9 @@ func change_setting(value: int, key: String) -> void:
 func apply_graphics() -> void:
 	var quality := clampi(int(graphics.get_value("video", "quality", 1)), 0, 2)
 	sun.shadow_enabled = quality > 0
+	kit.view.quality = quality
+	if is_instance_valid(props):
+		props.set_detail(quality)
 	sun.directional_shadow_max_distance = 55.0 if quality == 1 else 120.0
 	var window := get_window()
 	window.mode = Window.MODE_FULLSCREEN if graphics.get_value("video", "display", 0) == 1 else Window.MODE_WINDOWED
@@ -288,6 +300,8 @@ func start_world(chosen: int, data: Dictionary) -> void:
 	removed = data.get("removed", []).duplicate()
 	fires = []
 	daylight = float(data.get("daylight", 0.0))
+	rainy = bool(data.get("rainy", false))
+	infinite_resources = false
 	clue_found = bool(data.get("clue", false))
 	world = Terrain.new()
 	add_child(world)
@@ -328,6 +342,7 @@ func start_world(chosen: int, data: Dictionary) -> void:
 	player.collision_layer = 4
 	player.collision_mask = 3
 	add_child(player)
+	create_rain()
 	player.rotation.y = float(data.get("yaw", 0))
 	player.camera.rotation.x = float(data.get("pitch", 0))
 	kit.reset(data)
@@ -346,6 +361,7 @@ func save_world() -> void:
 	var p := player.position
 	var snapshot := {"version": Saves.VERSION, "seed": str(world_seed), "position": [p.x, p.y, p.z], "yaw": player.rotation.y, "pitch": player.camera.rotation.x, "inventory": inventory, "removed": removed, "fires": fires, "daylight": daylight, "clue": clue_found}
 	snapshot["generator"] = GENERATOR_VERSION
+	snapshot["rainy"] = rainy
 	snapshot["vitals"] = vitals.snapshot()
 	snapshot["trees"] = forage.damage.duplicate()
 	write_inventory_state(snapshot)
@@ -485,11 +501,19 @@ func drop_equipped() -> void:
 	var id := kit.equipped
 	if id.is_empty() or int(inventory.get(id, 0)) <= 0:
 		return
+	drop_stack(id, int(inventory[id]))
+
+func drop_stack(id: String, amount: int) -> void:
+	var count := mini(int(inventory.get(id, 0)), amount)
+	if count <= 0:
+		return
 	var at := player.position - player.global_basis.z * 1.65
-	add_drop(id, int(inventory[id]), at)
-	inventory.erase(id)
+	add_drop(id, count, at)
+	inventory[id] -= count
+	if int(inventory[id]) == 0:
+		inventory.erase(id)
 	update_inventory()
-	status.text = "Dropped " + ITEMS.data[id].name
+	status.text = "Dropped %d × %s" % [count, ITEMS.data[id].name]
 
 func refresh_hotbar() -> void:
 	var key_names: Array[String] = []
@@ -505,6 +529,8 @@ func update_inventory() -> void:
 	inventory_label.text = "SEED %s    WOOD %d    STONE %d    AXE %d" % [world_seed, inventory.get("wood", 0), inventory.get("stone", 0), inventory.get("axe", 0)]
 
 func pay(recipe: String) -> bool:
+	if infinite_resources:
+		return true
 	var cost: Dictionary = RECIPES.data[recipe]
 	for item in cost:
 		if int(inventory.get(item, 0)) < int(cost[item]):
@@ -516,7 +542,7 @@ func pay(recipe: String) -> bool:
 func craft_axe() -> void:
 	if int(inventory.get("axe", 0)) > 0:
 		status.text = "Stone axe already crafted."
-	elif can_add_stack("axe", RECIPES.data["axe"]) and pay("axe"):
+	elif can_add_stack("axe", {} if infinite_resources else RECIPES.data["axe"]) and pay("axe"):
 		collect_stack("axe", 1)
 		kit.set_equipped("axe")
 		kit.view.action("craft")
@@ -581,14 +607,81 @@ func set_admin_open(opened: bool) -> void:
 		kit.close_panels()
 		kit.cancel_preview()
 		admin.reset_feedback(vitals.god_mode)
+		admin.debug.text = "Seed %d  ·  FPS %d" % [world_seed, Engine.get_frames_per_second()]
 		prompt.text = ""
 	player.playing = not opened and not menu.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
 
+func consume_berries() -> void:
+	if int(inventory.get("berries", 0)) <= 0:
+		return
+	if not vitals.eat():
+		status.text = "You are not hungry."
+		return
+	inventory["berries"] -= 1
+	kit.view.action("eat")
+	update_inventory()
+	update_survival_hud()
+	status.text = "Ate wild berries."
+
+func create_rain() -> void:
+	rain = CPUParticles3D.new()
+	rain.amount = 145
+	rain.lifetime = 0.66
+	rain.direction = Vector3(0.08,-1.0,0.12)
+	rain.gravity = Vector3.DOWN * 16.0
+	rain.initial_velocity_min = 6.0
+	rain.initial_velocity_max = 10.0
+	rain.spread = 4.0
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(6.7,2.0,6.7)
+	rain.position.y = 5.2
+	var drop := QuadMesh.new()
+	drop.size = Vector2(0.017, 0.24)
+	var material := StandardMaterial3D.new()
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.69,0.77,0.83,0.50)
+	drop.material = material
+	rain.mesh = drop
+	rain.emitting = rainy
+	player.add_child(rain)
+
+func admin_command(command: String) -> void:
+	if not admin.visible:
+		return
+	match command:
+		"remove":
+			if not kit.equipped.is_empty():
+				inventory.erase(kit.equipped)
+				update_inventory()
+		"materials": infinite_resources = not infinite_resources
+		"fly": player.flying = not player.flying
+		"noclip":
+			player.noclip = not player.noclip
+			player.flying = player.flying or player.noclip
+		"camp": player.position = spawn_point()
+		"station":
+			var p := Vector3(-13.0, 0.0, -9.0)
+			p.y = world.height_at(p.x, p.z) + 1.1
+			player.position = p
+			player.rotation.y = 0.0
+		"day": daylight = 0.12
+		"night": daylight = 0.62
+		"weather":
+			rainy = not rainy
+			rain.emitting = rainy
+	if not player.flying:
+		player.noclip = false
+	player.velocity = Vector3.ZERO
+	admin.feedback.text = "%s · Fly %s · No clip %s · Craft materials %s" % ["Rain" if rainy else "Clear", player.flying, player.noclip, infinite_resources]
+	admin.debug.text = "Seed %d  ·  FPS %d  ·  %.1f, %.1f, %.1f" % [world_seed, Engine.get_frames_per_second(), player.position.x, player.position.y, player.position.z]
+
 func admin_grant(id: String, count: int) -> void:
 	if not admin.visible or not ITEMS.data.has(id):
 		return
-	if id not in ["wood", "stone"] and int(inventory.get(id, 0)) > 0:
+	if id not in ["wood", "stone", "berries"] and int(inventory.get(id, 0)) > 0:
 		admin.feedback.text = "Already carrying " + ITEMS.data[id].name + "."
 		return
 	if not collect_stack(id, count):
@@ -650,7 +743,7 @@ func _physics_process(_delta: float) -> void:
 			interact(hit)
 		if Input.is_action_just_pressed("craft"):
 			craft_axe()
-	kit.physics_update(hit)
+	kit.physics_update(hit, _delta)
 	if player.position.y < -14.0:
 		player.position = spawn_point()
 		player.velocity = Vector3.ZERO
@@ -667,19 +760,26 @@ func _process(delta: float) -> void:
 	sun.light_energy = maxf(0.0, elevation)
 	var ambient := get_world_3d().environment
 	ambient.ambient_light_energy = lerpf(0.10, 0.62, maxf(0.0, elevation))
-	ambient.sky.sky_material.sky_top_color = Color("#080f26").lerp(Color("#466f9c"), smoothstep(-0.15, 0.22, elevation))
-	ambient.sky.sky_material.sky_horizon_color = Color("#202940").lerp(Color("#99aab3"), smoothstep(-0.15, 0.22, elevation))
+	ambient.fog_density = 0.010 if rainy else 0.0040
+	ambient.fog_light_color = Color("#192844").lerp(Color("#9fb3bb"), smoothstep(-0.25, 0.40, elevation))
+	sky_surface.set_shader_parameter("solar_elevation", elevation)
+	sky_surface.set_shader_parameter("rainy", rainy)
+	sky_surface.set_shader_parameter("sun_way", sun.global_basis.z)
 	survival_tick += delta
 	if survival_tick >= 0.25:
 		advance_survival(survival_tick, elevation)
 		survival_tick = 0.0
-	island_audio.update_scene(player, fire_heat_at(player.position), delta)
+	island_audio.update_scene(player, maxf(fire_heat_at(player.position), 0.24 if kit.equipped == "torch" and kit.torch_on else 0.0), delta)
 	if benchmark:
 		record_benchmark()
 
 func advance_survival(elapsed: float, elevation: float) -> void:
 	kit.burn_fires(elapsed)
-	vitals.step(elapsed, elevation, fire_heat_at(player.position), kit.shelter_at(player.position), player.playing and player.get_real_velocity().length() > 5.2)
+	vitals.step(elapsed, elevation, fire_heat_at(player.position), kit.shelter_at(player.position), player.playing and not player.flying and player.get_real_velocity().length() > 5.2, rainy)
+	if vitals.stamina <= 1.0:
+		player.can_sprint = false
+	elif vitals.stamina >= 22.0:
+		player.can_sprint = true
 	if not vitals.god_mode and vitals.health <= 0.0:
 		player.position = spawn_point()
 		player.velocity = Vector3.ZERO

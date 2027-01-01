@@ -1,9 +1,15 @@
 extends CharacterBody3D
 
+const FirstPersonBody = preload("res://player/first_person_body.gd")
+
+var body := FirstPersonBody.new()
 var camera := Camera3D.new()
 var capsule := CapsuleShape3D.new()
 var collider := CollisionShape3D.new()
 var playing := false
+var can_sprint := true
+var flying := false
+var noclip := false
 var mouse_sway := Vector2.ZERO
 var gait := 0.0
 var crouched := false
@@ -20,6 +26,7 @@ func _ready() -> void:
 	camera.position.y = eye_height
 	camera.fov = 78.0
 	add_child(camera)
+	add_child(body)
 
 func _input(event: InputEvent) -> void:
 	if not playing or not event is InputEventMouseMotion:
@@ -50,10 +57,19 @@ func update_crouch(wanted: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if not playing:
 		return
+	if flying:
+		var axes := Input.get_vector("left", "right", "forward", "back")
+		var rise := Input.get_action_strength("jump") - Input.get_action_strength("crouch")
+		velocity = (global_basis * Vector3(axes.x, rise, axes.y)).limit_length(1.0) * 11.0
+		if noclip:
+			global_position += velocity * delta
+		else:
+			move_and_slide()
+		return
 	update_crouch(Input.is_action_pressed("crouch"))
 	var direction := Input.get_vector("left", "right", "forward", "back")
 	var movement := transform.basis * Vector3(direction.x, 0, direction.y)
-	var speed := 8.0 if Input.is_action_pressed("sprint") else 4.6
+	var speed := 8.0 if Input.is_action_pressed("sprint") and can_sprint else 4.6
 	if crouched:
 		speed = 2.25
 	var grounded := is_on_floor()
@@ -78,6 +94,9 @@ func _physics_process(delta: float) -> void:
 	eye_height = lerpf(eye_height, 0.05 if crouched else 0.65, minf(delta * 12.0, 1.0))
 	var eye_bob := sin(gait * 2.0) * 0.014 if walking else 0.0
 	camera.position.y = lerpf(camera.position.y, eye_height + eye_bob, minf(delta * 18.0, 1.0))
+
+func _process(delta: float) -> void:
+	body.synchronize(self, delta)
 
 func try_step(motion: Vector3) -> void:
 	var wall := KinematicCollision3D.new()

@@ -1,5 +1,7 @@
 extends Node
 
+const BackpackSlot = preload("res://ui/backpack_slot.gd")
+const Hotbar = preload("res://ui/hotbar.gd")
 const Catalog = preload("res://crafting/book.json")
 const Models = preload("res://building/models.gd")
 const Viewmodel = preload("res://player/viewmodel.gd")
@@ -18,6 +20,10 @@ var view: Viewmodel
 var controls := Label.new()
 var admin_hint := Label.new()
 var inventory_panel := Label.new()
+var inventory_items := VBoxContainer.new()
+var impact_delay := -1.0
+var attack_cooldown := 0.0
+var swing_item := ""
 var cursor := 0
 var book_open := false
 var inventory_open := false
@@ -72,7 +78,10 @@ func setup(owner_game: Node3D, ui: CanvasLayer) -> void:
 	inventory_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	inventory_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	inventory_box.grow_vertical = Control.GROW_DIRECTION_BOTH
-	inventory_box.add_child(inventory_panel)
+	var inventory_layout := VBoxContainer.new()
+	inventory_box.add_child(inventory_layout)
+	inventory_layout.add_child(inventory_panel)
+	inventory_layout.add_child(inventory_items)
 	inventory_panel.hide()
 	inventory_box.hide()
 	create_page_card(ui, 0.215, "Previous page")
@@ -162,12 +171,13 @@ func reset(data: Dictionary) -> void:
 	if int(game.inventory.get(equipped, 0)) <= 0:
 		equipped = ""
 	view.equip(equipped)
+	attack_cooldown = 0.0
 	torch_on = bool(data.get("torch_on", true))
 	torch_light = OmniLight3D.new()
-	torch_light.omni_range = 9.0
+	torch_light.omni_range = 7.0
 	torch_light.light_color = Color("#ffb76a")
-	torch_light.light_energy = 0.75
-	torch_light.position = Vector3(0.2, -0.15, -0.25)
+	torch_light.light_energy = 0.88
+	torch_light.position = Vector3(0.34, -0.02, -0.53)
 	game.player.camera.add_child(torch_light)
 	update_torch()
 	for item in data.get("buildings", []):
@@ -184,6 +194,7 @@ func serialize(snapshot: Dictionary) -> void:
 	snapshot["torch_on"] = torch_on
 
 func close_panels() -> void:
+	impact_delay = -1.0
 	book_open = false
 	inventory_open = false
 	for card in page_cards:
@@ -192,10 +203,11 @@ func close_panels() -> void:
 		view.open = false
 		view.pack_open = false
 	if inventory_panel.get_parent() != null:
-		inventory_panel.get_parent().hide()
+		inventory_panel.get_parent().get_parent().hide()
 
 func sync_movement() -> void:
 	game.player.playing = not game.menu.visible and not book_open and not inventory_open
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_CAPTURED
 
 func read_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("ui_cancel") and (book_open or inventory_open or not pending.is_empty()):
@@ -223,7 +235,7 @@ func read_input(event: InputEvent) -> bool:
 		cancel_preview()
 		inventory_open = opening
 		view.pack_open = opening
-		inventory_panel.get_parent().visible = opening
+		inventory_panel.get_parent().get_parent().visible = opening
 		refresh_inventory()
 		sync_movement()
 		return true
@@ -241,8 +253,7 @@ func read_input(event: InputEvent) -> bool:
 		if event.is_action_pressed("primary"):
 			confirm_requested = placement_armed
 			return true
-	if inventory_open and (event.is_action_pressed("secondary") or event.is_action_pressed("primary")):
-		cycle_equip()
+	if inventory_open and event is InputEventMouseButton:
 		return true
 	return false
 
@@ -252,12 +263,15 @@ func refresh_book(turn: bool) -> void:
 	game.prompt.text = ""
 
 func affordable(recipe: Dictionary) -> bool:
-	for item in recipe.cost:
-		if int(game.inventory.get(item, 0)) < int(recipe.cost[item]):
-			return false
-	return recipe.kind == "build" or (int(game.inventory.get(recipe.id, 0)) == 0 and game.can_add_stack(recipe.id, recipe.cost))
+	if not game.infinite_resources:
+		for item in recipe.cost:
+			if int(game.inventory.get(item, 0)) < int(recipe.cost[item]):
+				return false
+	return recipe.kind == "build" or (int(game.inventory.get(recipe.id, 0)) == 0 and game.can_add_stack(recipe.id, {} if game.infinite_resources else recipe.cost))
 
 func spend(recipe: Dictionary) -> void:
+	if game.infinite_resources:
+		return
 	for item in recipe.cost:
 		game.inventory[item] = int(game.inventory.get(item, 0)) - int(recipe.cost[item])
 	game.update_inventory()
@@ -281,14 +295,69 @@ func select_recipe(recipe: Dictionary) -> void:
 
 func refresh_inventory() -> void:
 	inventory_panel.show()
-	var lines: Array[String] = ["Inventory", ""]
-	for id in ["wood", "stone", "axe", "spear", "torch"]:
-		lines.append("%s   %d" % [id.capitalize(), int(game.inventory.get(id, 0))])
-	lines.append("\nEquipped: " + ("Empty hands" if equipped.is_empty() else equipped.capitalize()))
-	lines.append("%s Cycle equipment   %s Close" % [key_for("secondary"), key_for("inventory")])
-	inventory_panel.text = "\n".join(lines)
+	if not inventory_open:
+		return
+	inventory_panel.text = "Backpack  ·  " + ("Empty hands" if equipped.is_empty() else equipped.capitalize())
+	for child in inventory_items.get_children():
+		inventory_items.remove_child(child)
+		child.queue_free()
+	for index in range(game.hotbar.slots.size()):
+		var id: String = game.hotbar.slots[index]
+		if id.is_empty():
+			continue
+		var row := HBoxContainer.new()
+		inventory_items.add_child(row)
+		var count := int(game.inventory[id])
+		var item := BackpackSlot.new()
+		item.slot_index = index
+		item.slot_swapped.connect(reorder_pack)
+		item.icon = Hotbar.ICONS.get(id)
+		item.add_theme_constant_override("icon_max_width", 32)
+		item.text = "%s  ×%d" % [game.ITEMS.data[id].name, count]
+		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		item.pressed.connect(set_equipped.bind(id))
+		row.add_child(item)
+		if id == "berries":
+			var eat := Button.new()
+			eat.text = "Eat"
+			eat.pressed.connect(func(): game.consume_berries(); refresh_inventory())
+			row.add_child(eat)
+		var drop := Button.new()
+		drop.text = "Drop 1"
+		drop.pressed.connect(drop_from_pack.bind(id))
+		row.add_child(drop)
+	var recipes := HBoxContainer.new()
+	inventory_items.add_child(recipes)
+	for recipe: Dictionary in Catalog.data:
+		if recipe.kind != "craft":
+			continue
+		var craft_item := Button.new()
+		craft_item.text = "Craft " + recipe.name
+		craft_item.disabled = not affordable(recipe)
+		craft_item.tooltip_text = str(recipe.cost)
+		craft_item.pressed.connect(select_recipe.bind(recipe))
+		recipes.add_child(craft_item)
+	var empty := Button.new()
+	empty.text = "Empty hands"
+	empty.pressed.connect(set_equipped.bind(""))
+	inventory_items.add_child(empty)
+
+func reorder_pack(from: int, to: int) -> void:
+	if from < 0 or to < 0 or from >= game.hotbar.slots.size() or to >= game.hotbar.slots.size():
+		return
+	var item: String = game.hotbar.slots[from]
+	game.hotbar.slots[from] = game.hotbar.slots[to]
+	game.hotbar.slots[to] = item
+	game.refresh_hotbar()
+	refresh_inventory()
+
+func drop_from_pack(id: String) -> void:
+	game.drop_stack(id, 1)
+	refresh_inventory()
 
 func set_equipped(id: String) -> void:
+	if id != equipped:
+		impact_delay = -1.0
 	equipped = id
 	view.equip(id)
 	update_torch()
@@ -296,17 +365,14 @@ func set_equipped(id: String) -> void:
 	game.refresh_hotbar()
 
 func update_torch() -> void:
+	view.fire_on = torch_on
 	if is_instance_valid(torch_light):
-		torch_light.visible = equipped == "torch" and torch_on and not book_open
-
-func cycle_equip() -> void:
-	var options: Array[String] = [""]
-	for id in ["axe","spear","torch"]:
-		if int(game.inventory.get(id, 0)) > 0:
-			options.append(id)
-	set_equipped(options[posmod(options.find(equipped) + 1, options.size())])
+		torch_light.visible = equipped == "torch" and torch_on and not book_open and not inventory_open
 
 func begin_frame(delta: float) -> void:
+	if is_instance_valid(torch_light) and torch_light.visible:
+		var t := Time.get_ticks_msec() * 0.001
+		torch_light.light_energy = 0.77 + sin(t * 17.0) * 0.11 + sin(t * 28.0) * 0.07
 	refresh_bindings()
 	update_torch()
 	if not is_instance_valid(game.player):
@@ -484,7 +550,7 @@ func shelter_at(at: Vector3) -> bool:
 				return true
 	return false
 
-func physics_update(hit: Dictionary) -> void:
+func physics_update(hit: Dictionary, delta: float = 0.0) -> void:
 	if book_open or inventory_open:
 		return
 	for body in placed:
@@ -509,21 +575,45 @@ func physics_update(hit: Dictionary) -> void:
 			confirm_requested = false
 			confirm_preview()
 		return
-	if Input.is_action_just_pressed("primary"):
-		view.action("attack")
-		if equipped == "torch":
+	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	if impact_delay >= 0.0:
+		impact_delay -= delta
+		if impact_delay <= 0.0:
+			impact_delay = -1.0
+			if swing_item == equipped:
+				apply_impact(hit, swing_item)
+	if Input.is_action_just_pressed("primary") and attack_cooldown <= 0.0:
+		swing_item = equipped
+		if equipped == "berries":
+			game.consume_berries()
+			attack_cooldown = 0.55
+		elif equipped == "torch":
 			torch_on = not torch_on
 			update_torch()
-		elif not hit.is_empty() and game.player.camera.global_position.distance_to(hit.position) <= (3.4 if equipped == "spear" else 2.4):
-			if hit.collider.get_meta("build_id", "") == "alarm":
-				hit.collider.get_meta("state")["tripped"] = true
-				game.status.text = "Trip alarm triggered."
-			elif hit.collider.has_meta("tree_id"):
-				game.chop_tree(hit.collider)
-			elif hit.collider.has_meta("pickup"):
-				game.interact(hit)
-	if Input.is_action_just_pressed("secondary"):
-		if hit.is_empty() or hit.collider.get_meta("build_id", "") not in ["cache", "campfire"]:
-			cycle_equip()
+			view.action("use")
+			attack_cooldown = 0.32
 		else:
+			var timings := attack_timings(equipped)
+			impact_delay = timings.x
+			attack_cooldown = timings.y
+			view.attack(equipped, timings)
+	if Input.is_action_just_pressed("secondary") and not hit.is_empty():
+		if hit.collider.get_meta("build_id", "") in ["cache", "campfire"]:
 			interact(hit.collider, true)
+
+func attack_timings(item: String) -> Vector2:
+	match item:
+		"axe": return Vector2(0.19, 0.58)
+		"spear": return Vector2(0.14, 0.45)
+	return Vector2(0.12, 0.36)
+
+func apply_impact(hit: Dictionary, item: String) -> void:
+	if hit.is_empty() or game.player.camera.global_position.distance_to(hit.position) > (3.4 if item == "spear" else 2.4):
+		return
+	if hit.collider.get_meta("build_id", "") == "alarm":
+		hit.collider.get_meta("state")["tripped"] = true
+		game.status.text = "Trip alarm triggered."
+	elif hit.collider.has_meta("tree_id"):
+		game.chop_tree(hit.collider)
+	elif hit.collider.has_meta("pickup"):
+		game.interact(hit)

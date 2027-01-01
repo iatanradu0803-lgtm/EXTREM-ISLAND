@@ -9,8 +9,17 @@ func build(world_seed: int) -> void:
 	noise.seed = world_seed
 	noise.frequency = 0.007
 	noise.fractal_octaves = 2
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://world/terrain_surface.gdshader")
+	material.set_shader_parameter("forest", preload("res://assets/terrain/forest_ground_04_diff.jpg"))
+	material.set_shader_parameter("beach", preload("res://assets/terrain/sandy_gravel_diff.jpg"))
+	material.set_shader_parameter("rock", preload("res://assets/terrain/rock_boulder_cracked_diff.jpg"))
+	material.set_shader_parameter("forest_normal", preload("res://assets/terrain/forest_ground_04_nor_gl.jpg"))
+	material.set_shader_parameter("forest_roughness", preload("res://assets/terrain/forest_ground_04_rough.jpg"))
+	material.set_shader_parameter("beach_normal", preload("res://assets/terrain/sandy_gravel_nor_gl.jpg"))
+	material.set_shader_parameter("beach_roughness", preload("res://assets/terrain/sandy_gravel_rough.jpg"))
+	material.set_shader_parameter("rock_normal", preload("res://assets/terrain/rock_boulder_cracked_nor_gl.jpg"))
+	material.set_shader_parameter("rock_roughness", preload("res://assets/terrain/rock_boulder_cracked_rough.jpg"))
 	for z in range(-EXTENT, EXTENT, CHUNK):
 		for x in range(-EXTENT, EXTENT, CHUNK):
 			build_chunk(x, z, material)
@@ -18,9 +27,8 @@ func build(world_seed: int) -> void:
 	var sea := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(1800, 1800)
-	var ocean := StandardMaterial3D.new()
-	ocean.albedo_color = Color("#22566a")
-	ocean.roughness = 0.35
+	var ocean := ShaderMaterial.new()
+	ocean.shader = preload("res://world/ocean_surface.gdshader")
 	plane.material = ocean
 	sea.mesh = plane
 	sea.position.y = -0.15
@@ -64,12 +72,7 @@ func add_vertex(surface: SurfaceTool, point: Vector2) -> void:
 	var y := height_at(point.x, point.y)
 	var dx := height_at(point.x + 1.0, point.y) - height_at(point.x - 1.0, point.y)
 	var dz := height_at(point.x, point.y + 1.0) - height_at(point.x, point.y - 1.0)
-	var sand := Color("#c0a475")
-	var grass := Color("#45664b")
-	var rock := Color("#636c68")
-	var color := sand.lerp(grass, smoothstep(0.8, 4.0, y))
-	color = color.lerp(rock, smoothstep(19.0, 39.0, y))
-	var patches := noise.get_noise_2d(point.x * 4.7 + 427.0, point.y * 4.7)
-	surface.set_color(color.lerp(Color("#333d30"), clampf((patches + 0.3) * 0.33, 0.0, 0.32)))
+	surface.set_uv(point / 3.2)
+	surface.set_tangent(Plane(1, dx * 0.5, 0, 1))
 	surface.set_normal(Vector3(-dx, 2.0, -dz).normalized())
 	surface.add_vertex(Vector3(point.x, y, point.y))
