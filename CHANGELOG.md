@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.5
+
+Panou local F10 pentru resurse, unelte și God Mode. Ajutorul apare sub controale.
+
 ## v0.2.4
 
 Lemnul și piatra au modele de mână și prize separate, cu palma întoarsă și resursele așezate deasupra degetelor.

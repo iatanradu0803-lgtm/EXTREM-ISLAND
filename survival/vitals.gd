@@ -1,5 +1,6 @@
 extends RefCounted
 
+var god_mode := false
 var health := 100.0
 var hydration := 100.0
 var temperature := 37.0
@@ -10,6 +11,8 @@ func restore(data: Dictionary) -> void:
 	temperature = clampf(float(data.get("temperature", 37.0)), 31.0, 37.0)
 
 func step(delta: float, sun: float, heat: float, sheltered: bool, sprinting: bool) -> void:
+	if god_mode:
+		return
 	hydration = maxf(0.0, hydration - delta * (0.32 if sprinting else 0.20))
 	var daylight_warmth := smoothstep(-0.15, 0.40, sun)
 	var target := clampf(32.4 + 4.6 * daylight_warmth + heat * 4.6 + (1.7 if sheltered else 0.0), 31.0, 37.0)

@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "GAME=%~dp0exports\EXTREM ISLAND v0.2.4.exe"
+set "GAME=%~dp0exports\EXTREM ISLAND v0.2.5.exe"
 if exist "%GAME%" (
   start "" "%GAME%"
   exit /b 0
