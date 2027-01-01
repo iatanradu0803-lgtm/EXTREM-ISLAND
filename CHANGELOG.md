@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.4
+
+Lemnul și piatra au modele de mână și prize separate, cu palma întoarsă și resursele așezate deasupra degetelor.
+
 ## v0.2.3
 
 Modelul rigged de David Fischer înlocuiește mâinile geometrice. Poziții pentru unelte și resurse, animații pentru atac, colectare, crafting și deschiderea rucsacului.

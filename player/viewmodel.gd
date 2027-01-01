@@ -143,7 +143,10 @@ func equip(id: String) -> void:
 	for child in tool.get_children():
 		tool.remove_child(child)
 		child.queue_free()
-	Models.populate(tool, id)
+	if id == "wood" or id == "stone":
+		create_held_resource(id)
+	else:
+		Models.populate(tool, id)
 	match id:
 		"axe":
 			tool.position = Vector3(-0.01, 0.045, -0.09)
@@ -154,10 +157,26 @@ func equip(id: String) -> void:
 		"torch":
 			tool.position = Vector3(-0.02, 0.045, -0.09)
 			tool.rotation = Vector3(-0.17, 0.0, -0.17)
-		_:
-			tool.position = Vector3(-0.015, 0.02, -0.10)
-			tool.rotation = Vector3(-0.72, 0.05, -0.32)
+		"wood":
+			tool.position = Vector3(-0.035, 0.057, -0.092)
+			tool.rotation = Vector3(0.13, 0.0, 1.37)
+		"stone":
+			tool.position = Vector3(-0.033, 0.051, -0.093)
+			tool.rotation = Vector3(0.1, 0.3, 0.16)
 	tool.scale = Vector3.ONE * 0.5
+
+func create_held_resource(id: String) -> void:
+	if id == "wood":
+		var bark := Models.limb(tool, Vector3.ZERO, 0.065, 0.29, Models.WOOD)
+		Models.limb(bark, Vector3.UP * 0.146, 0.047, 0.003, Models.SAND)
+		Models.limb(bark, Vector3.DOWN * 0.146, 0.054, 0.003, Models.SAND)
+	else:
+		var stone := SphereMesh.new()
+		stone.radius = 0.084
+		stone.height = 0.118
+		stone.radial_segments = 6
+		stone.rings = 2
+		Models.model(tool, stone, Vector3.ZERO, Models.STEEL)
 
 func action(kind: String) -> void:
 	action_kind = kind
@@ -194,7 +213,8 @@ func update_pose(delta: float, obstruction: float) -> void:
 	var gathering := swing if action_kind == "collect" else 0.0
 	var withdrawal := obstruction * 0.13
 	var left_pose := base_left + Vector3(sway.x * 0.4 + 0.13 * packing + crafting * 0.14, stride - withdrawal + packing * 0.015, -0.045 * packing - crafting * 0.13)
-	var held_height := 0.039 if not equipped.is_empty() else 0.0
+	var holding_resource := equipped in ["wood", "stone"]
+	var held_height := 0.068 if holding_resource else (0.039 if not equipped.is_empty() else 0.0)
 	var right_pose := base_right + Vector3(sway.x * 0.45 - 0.13 * packing - crafting * 0.11, -stride - withdrawal - sin(equip_time * PI) * 0.15 + packing * 0.015 + crafting * 0.09 + held_height * (1.0 - packing), -reach - packing * 0.045)
 	left_arm.position = left_arm.position.lerp(left_pose.lerp(book.position + Vector3(-0.32, -0.244, 0.16), blend), weight)
 	right_arm.position = right_arm.position.lerp(right_pose.lerp(book.position + Vector3(0.32, -0.244, 0.16), blend), weight)
@@ -202,9 +222,11 @@ func update_pose(delta: float, obstruction: float) -> void:
 	right_arm.rotation.z = lerpf(0.22 - swing * 0.54, 0.39, blend)
 
 	var left_direction := Vector3(0.19 + 0.15 * packing, 0.11 + 0.10 * crafting, -1.0).lerp(Vector3(0.38, 0.95, -0.34), blend)
-	var right_direction := Vector3(-0.19 - 0.15 * packing, 0.11 + 0.12 * crafting, -1.0).lerp(Vector3(-0.38, 0.95, -0.34), blend)
+	var carry := (1.0 - maxf(blend, packing)) if holding_resource else 0.0
+	var right_direction := Vector3(-0.19 - 0.15 * packing, 0.11 + 0.12 * crafting, -1.0)
+	right_direction = right_direction.lerp(Vector3(-0.42, 0.03, -1.0), carry).lerp(Vector3(-0.38, 0.95, -0.34), blend)
 	var right_grip := 0.86 if not equipped.is_empty() else 0.21
 	if equipped == "wood" or equipped == "stone":
-		right_grip = 0.61
+		right_grip = 0.31
 	hands.pose(0, left_arm.position, left_direction, lerpf(-0.22, -0.5, blend), 0.20 + 0.30 * blend + 0.32 * crafting)
-	hands.pose(1, right_arm.position, right_direction, lerpf(0.22 + swing * 0.35, 0.5, blend), clampf(lerpf(right_grip, 0.46, maxf(blend, packing)) + 0.27 * gathering, 0.0, 1.0))
+	hands.pose(1, right_arm.position, right_direction, lerpf(0.22 + swing * 0.35, 0.5, blend) + carry * 2.63, clampf(lerpf(right_grip, 0.46, maxf(blend, packing)) + 0.27 * gathering, 0.0, 1.0))
